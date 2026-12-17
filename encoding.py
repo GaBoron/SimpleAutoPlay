@@ -11,7 +11,7 @@ from pathlib import Path
 
 from imageio_ffmpeg import get_ffmpeg_exe
 
-from render import Renderer, aspect_ratio
+from motion import aspect_ratio
 
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NVENC = [
@@ -106,6 +106,8 @@ class AccelerationError(RuntimeError):
 
 
 def segment(chart, config, path, first, stop, gpu, report, cancel):
+    from render import Renderer
+
     try:
         renderer = Renderer(chart, config.height, config.speed, config.hud, config.aspect, gpu=gpu)
     except (RuntimeError, AttributeError, ValueError) as exc:
@@ -174,9 +176,13 @@ def run_worker(index, chart, config, path, first, stop):
 
 def render_segments(chart, config, folder, frames, workers, gpu, progress, cancel):
     paths = [folder / f"{'gpu' if gpu else 'cpu'}{i}.mp4" for i in range(workers)]
+    chunks = [
+        (path, frames * i // workers, frames * (i + 1) // workers) for i, path in enumerate(paths)
+    ]
+    parts = [(path, (end - start) / config.fps) for path, start, end in chunks]
     if workers == 1:
         segment(chart, config, paths[0], 0, frames, gpu, lambda n: progress(n / frames), cancel)
-        return paths
+        return parts
 
     ctx = mp.get_context("spawn")
     counts = ctx.RawArray("i", workers)
@@ -192,10 +198,10 @@ def render_segments(chart, config, folder, frames, workers, gpu, progress, cance
                     chart,
                     config,
                     path,
-                    frames * i // workers,
-                    frames * (i + 1) // workers,
+                    first,
+                    end,
                 )
-                for i, path in enumerate(paths)
+                for i, (path, first, end) in enumerate(chunks)
             ]
             while True:
                 if cancel and cancel.is_set():
@@ -205,7 +211,7 @@ def render_segments(chart, config, folder, frames, workers, gpu, progress, cance
                     job.result()
                 progress(sum(counts) / frames)
                 if not pending:
-                    return paths
+                    return parts
         finally:
             stop.set()
 
@@ -231,7 +237,12 @@ def render_video(chart, config, folder, frames, mode, progress, cancel, status):
 
 def mux(parts, wav, output, title):
     listing = Path(output).with_suffix(".txt")
-    listing.write_text("".join(f"file '{p.name}'\n" for p in parts), encoding="ascii")
+    # MP4 container durations are rounded to milliseconds. The concat demuxer
+    # needs the actual frame spans to preserve cadence across segment boundaries.
+    listing.write_text(
+        "".join(f"file '{path.name}'\nduration {seconds:.6f}\n" for path, seconds in parts),
+        encoding="ascii",
+    )
     args = [
         get_ffmpeg_exe(),
         "-v",

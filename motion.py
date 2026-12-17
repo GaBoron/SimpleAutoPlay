@@ -6,6 +6,16 @@ from functools import lru_cache
 from math import cos, pi, radians, sin, sqrt
 
 
+def aspect_ratio(text):
+    try:
+        w, h = map(int, text.strip().replace("：", ":").split(":"))
+    except ValueError:
+        raise ValueError("请按宽:高输入画幅，例如 16:9") from None
+    if h <= 0 or not h <= w <= 3 * h:
+        raise ValueError("画幅应在 1:1 到 3:1 之间")
+    return w / h
+
+
 def bounce(t):
     if t < 1 / 2.75:
         return 7.5625 * t * t

@@ -7,23 +7,13 @@ from math import asin, ceil, sqrt
 import numpy as np
 import skia
 
-from motion import Geometry, color, mix, point, rgb, value
+from motion import Geometry, aspect_ratio, color, mix, point, rgb, value
 from postfx import pipeline
 from scene import ComboAnimation, ink, overlay, paint, particles, perfect, text
 
 ASPECTS = ("16:9", "16:10", "3:2", "4:3", "1:1")
 STROKE = 20
 PAPER = (229, 229, 229, 1)
-
-
-def aspect_ratio(text):
-    try:
-        w, h = map(int, text.strip().replace("：", ":").split(":"))
-    except ValueError:
-        raise ValueError("请按宽:高输入画幅，例如 16:9") from None
-    if h <= 0 or not h <= w <= 3 * h:
-        raise ValueError("画幅应在 1:1 到 3:1 之间")
-    return w / h
 
 
 def path(points):
