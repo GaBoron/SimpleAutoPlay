@@ -1,5 +1,6 @@
 """Local desktop chart picker, timeline preview and cancellable export."""
 
+import subprocess
 import tkinter as tk
 import traceback
 import wave
@@ -12,7 +13,8 @@ from PIL import Image, ImageOps, ImageTk
 
 from chart import ROOT, Chart, library
 from render import Renderer
-from video import encode
+from video import RATE, encode
+from video import audio as read_audio
 
 INK = "#122839"
 MUTED = "#526b7d"
@@ -78,7 +80,7 @@ class Studio:
         self.build_export(right)
         self.filter()
         self.table.selection_set(
-            "Ember_CL" if "Ember_CL" in self.tracks else self.table.get_children()[0]
+            "IFInfinity_OL" if "IFInfinity_OL" in self.tracks else self.table.get_children()[0]
         )
         self.table.see(self.table.selection()[0])
         self.select()
@@ -123,6 +125,11 @@ class Studio:
         self.time = label(timeline, size=9, color=MUTED, width=19)
         self.time.pack(side="right", padx=(8, 0))
         self.slider = ttk.Scale(timeline, from_=0, to=1, command=self.schedule)
+        ttk.Button(
+            timeline,
+            text="设为起点",
+            command=lambda: self.fields["start"].set(f"{self.slider.get():.3f}"),
+        ).pack(side="right", padx=4)
         self.slider.pack(side="left", fill="x", expand=True)
 
     def build_options(self, parent):
@@ -217,6 +224,7 @@ class Studio:
             with Image.open(track.cover) as img:
                 self.thumb = ImageTk.PhotoImage(ImageOps.fit(img, (88, 52)))
         self.cover.configure(image=self.thumb or "")
+        self.original_duration = self.duration
         self.slider.configure(to=self.duration)
         self.slider.set(self.chart.hits[len(self.chart.hits) // 3])
         self.schedule()
@@ -225,12 +233,23 @@ class Studio:
         if self.music and self.chart.track.music.exists():
             self.music = None
             self.music_button.configure(text="替换音频")
+            self.duration = self.original_duration
+            self.slider.configure(to=self.duration)
+            self.status.configure(text="已恢复原曲")
+            self.schedule()
             return
         path = filedialog.askopenfilename(
             title="选择与谱面对齐的音频",
             filetypes=[("音频", "*.wav *.mp3 *.flac *.ogg *.m4a"), ("所有文件", "*.*")],
         )
         if path:
+            try:
+                self.duration = len(read_audio(self.chart, path, 0)) / RATE
+            except (OSError, ValueError, subprocess.CalledProcessError):
+                messagebox.showerror("读取失败", "无法解码这段音频，请换一个文件。")
+                return
+            self.slider.configure(to=self.duration)
+            self.schedule()
             self.music = path
             self.music_button.configure(
                 text="恢复原曲" if self.chart.track.music.exists() else "重新选择音频"

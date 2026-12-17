@@ -44,6 +44,8 @@ def audio(chart, music, volume):
             ],
             creationflags=HIDDEN,
         )
+        if not output:
+            raise ValueError("音频为空")
         samples = np.frombuffer(output, "<i2").reshape(-1, 2)
     else:
         if not chart.track.music.exists():
