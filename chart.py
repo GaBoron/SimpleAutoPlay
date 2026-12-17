@@ -25,9 +25,32 @@ class Track:
     chapter: str
     music: Path
     cover: Path | None
+    charter: str = ""
+    illustrator: str = ""
+    chapter_title: str = ""
+    order: tuple = ()
+
+    @property
+    def song(self):
+        return self.id.rsplit("_", 1)[0]
+
+    def matches(self, query):
+        fields = (
+            self.title,
+            self.artist,
+            self.charter,
+            self.illustrator,
+            self.id,
+            self.chapter,
+            self.chapter_title,
+            self.difficulty,
+        )
+        text = " ".join(fields).casefold()
+        return all(word in text for word in query.casefold().split())
 
 
 def library():
+    packs = {p["Index"]: p for p in rows("Chapter")}
     songs = {s["MusicName"]: s for s in rows("Music")}
     catalog = {s["ChartPath"]: s for s in rows("Chart")}
     covers = {p.stem.split(".")[0]: p for p in (DATA / "covers").glob("*.png")}
@@ -36,16 +59,26 @@ def library():
         name, level = path.stem.rsplit("_", 1)
         c = catalog.get(path.stem, {})
         s = songs.get(name, {})
+        pack = packs.get(s.get("ChapterIndex"), {})
         result[path.stem] = Track(
             path.stem,
             s.get("Title", name).strip(),
             s.get("Composer", ""),
-            (level + " " + c.get("HardNumber", "")).strip(),
+            (c.get("HardText", level) + " " + c.get("HardNumber", "")).strip(),
             c.get("Chapter", "未收录"),
             DATA / "music" / (name + ".wav"),
             covers.get(s.get("IllustrationPath")),
+            c.get("Charter", "").strip(),
+            s.get("Illustrator", "").strip(),
+            pack.get("ChapterTitle", "未收录"),
+            (
+                int(pack.get("DisplayIndex", 99999)),
+                int(s.get("Order", 99999)),
+                name,
+                int(c.get("HardIndex", 99999)),
+            ),
         )
-    return result
+    return dict(sorted(result.items(), key=lambda item: item[1].order))
 
 
 class Clock:

@@ -6,3 +6,4 @@ Pillow>=11
 numpy>=2
 skia-python>=144
 moderngl>=5.12
+PySide6-Essentials>=6.8,<7

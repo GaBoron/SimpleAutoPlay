@@ -3,12 +3,30 @@
 import argparse
 import sys
 
-from chart import Chart, library
-from video import encode
+from chart import DATA, Chart, library
+
+
+def require_data(*, scene=True):
+    missing = [
+        f"Config_{key}.csv"
+        for key in ("Chapter", "Music", "Chart")
+        if not (DATA / f"Config_{key}.csv").is_file()
+    ]
+    if not any((DATA / "charts").glob("*.json")):
+        missing.append("charts/*.json")
+    if scene and not (DATA / "scene/scene.json").is_file():
+        missing.append("scene/scene.json")
+    if missing:
+        raise SystemExit(
+            "缺少本地游戏资源（data 目录）："
+            + "、".join(missing)
+            + "。请按 README 的「游戏资源」一节自行准备。"
+        )
 
 
 def main():
     if len(sys.argv) == 1:
+        require_data()
         from desktop import launch
 
         launch()
@@ -33,6 +51,7 @@ def main():
     )
     parser.add_argument("--no-hud", action="store_true")
     args = parser.parse_args()
+    require_data(scene=not args.list)
     tracks = library()
     if args.list:
         for name, t in tracks.items():
@@ -47,6 +66,8 @@ def main():
         return
     if args.chart not in tracks:
         parser.error("找不到谱面，请使用 --list 查看可选 ID")
+    from video import encode
+
     try:
         path = encode(
             Chart(tracks[args.chart]),

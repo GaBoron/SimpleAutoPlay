@@ -158,6 +158,25 @@ def effects():
     return {"curves": curves, "particles": particles, "scales": scales}
 
 
+def selector():
+    """Read the free mode selector textures and chapter title typeface."""
+    textures = {
+        "ChapterIndexBackground",
+        "MiddleLineHead",
+        "sineCurveHorizontal1",
+        "sineCurveHorizontal2",
+        "SearchIcon",
+        "1@2x",
+        "LeftArrow",
+        "ring",
+    }
+    for obj in objects("sharedassets1.assets").values():
+        if obj.type.name == "Texture2D" and obj.peek_name() in textures:
+            obj.read().image.save(OUT / (obj.peek_name() + ".png"))
+        elif obj.type.name == "Font" and obj.peek_name() == "SourceHanSerifSC-Bold":
+            (OUT / (obj.peek_name() + ".font")).write_bytes(bytes(obj.read().m_FontData))
+
+
 def post_parameters():
     assets = objects("globalgamemanagers.assets")
     raw = next(
@@ -179,5 +198,6 @@ def post_parameters():
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     fonts()
+    selector()
     scene = dict(layout=layout(), post=post_parameters(), **effects())
     (OUT / "scene.json").write_text(json.dumps(scene, indent=2, allow_nan=False), encoding="utf-8")
