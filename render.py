@@ -249,13 +249,16 @@ class Renderer:
                 p.real, p.imag, 19.5 / z, paint((0 if multi else 166, 166, 166, alpha))
             )
         for item in chart.texts:
-            age = beat - item.get("start_beat", 0)
-            left = item["end_beat"] - beat
+            # OutputTextRenderJob compares these *_beat fields to song time in seconds.
+            age = seconds - item.get("start_beat", 0)
+            left = item["end_beat"] - seconds
             if min(age, left) >= 0:
+                fade_in = item.get("in_beat", 0)
+                fade_out = item.get("out_beat", 0)
                 opacity = min(
+                    age / fade_in if fade_in > 0 else 1,
+                    left / fade_out if fade_out > 0 else 1,
                     1,
-                    age / max(0.001, item.get("in_beat", 0)),
-                    left / max(0.001, item.get("out_beat", 0)),
                 )
                 pos = point(item.get("text_position", {}))
                 self.canvas.save()

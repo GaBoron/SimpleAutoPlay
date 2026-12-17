@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from chart import DATA, Chart, Track
+from chart import DATA, Chart, Clock, Track
 
 
 def synthetic_chart(*, drag=False):
@@ -67,6 +67,37 @@ class Chords(unittest.TestCase):
     (DATA / "scene/scene.json").exists(), "requires the local Simple assets and OpenGL 3.3"
 )
 class Render(unittest.TestCase):
+    def test_text_fades_follow_song_seconds_across_tempo_changes_and_seeks(self):
+        from render import Renderer
+
+        chart = synthetic_chart()
+        chart.clock = Clock([{"a": 120, "t": 4}, {"a": 90, "t": 6}])
+        chart.texts = [
+            {
+                "text_content": "Cue",
+                "start_beat": 1,
+                "end_beat": 4,
+                "in_beat": 0.5,
+                "out_beat": 1,
+                "text_color": "#FFFFFF",
+            }
+        ]
+        renderer = Renderer(chart, 360, hud=False)
+        with patch("render.text") as draw:
+            for seconds, expected in [
+                (0.75, 0),
+                (1.25, 0.5),
+                (2.5, 1),
+                (3.75, 0.25),
+                (4.1, 0),
+                (1.5, 1),
+            ]:
+                with self.subTest(seconds=seconds):
+                    draw.reset_mock()
+                    renderer.frame(seconds, 6)
+                    alpha = draw.call_args.args[5][-1] if draw.called else 0
+                    self.assertAlmostEqual(alpha, expected)
+
     def test_rapid_hits_resume_current_combo_scale_and_then_settle(self):
         from scene import ComboAnimation
 
