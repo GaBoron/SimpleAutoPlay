@@ -130,6 +130,10 @@ class Renderer:
         self.stroke((geo.project(mix(a, b, i / 15), height) for i in range(16)), c, STROKE)
 
     def draw_note(self, note, geo, beat, seconds):
+        # A collapsed arc has no short-note span. Its center marker must
+        # disappear with the stroke, even while the parent line is transparent.
+        if not note.long and geo.circle and not geo.sweep:
+            return
         c = color(note.raw.get("colors"), beat)
         if not c[3]:
             return

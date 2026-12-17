@@ -93,6 +93,26 @@ class Render(unittest.TestCase):
         self.assertGreater(peak, decay)
         self.assertGreater(decay, low)
 
+    def test_collapsed_arc_hides_taps_until_the_arc_opens(self):
+        from render import Renderer
+
+        chart = synthetic_chart()
+        line = chart.lines[0]
+        line.update(
+            Shapes=[{"radius": 120, "rate": 1}],
+            Degrees=[
+                {"begin_degree": 15, "end_degree": 15},
+                {"beat": 1, "begin_degree": 15, "end_degree": -165},
+            ],
+            Colors=[{"alpha": 0}],
+        )
+        renderer = Renderer(chart, 360, hud=False)
+        closed = renderer.frame(0.9, 8).copy()
+        opened = renderer.frame(1, 8).copy()
+        self.assertFalse(closed[:, :, :3].any())
+        self.assertTrue(opened[:, :, :3].any())
+        self.assertTrue((closed == renderer.frame(0.9, 8)).all())
+
     def test_bloom_spreads_energy_beyond_emissive_pixels(self):
         import numpy as np
 
