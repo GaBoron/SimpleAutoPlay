@@ -119,7 +119,7 @@ def overlay(canvas, chart, combo, seconds, progress, fg, field_height=1125):
                     skia.Rect.MakeXYWH(x, y, width * fraction, h),
                     h / 2,
                     h / 2,
-                    paint((255, 255, 255, opacity)),
+                    paint((255, 255, 255, opacity * fg[3])),
                 )
     canvas.restore()
 

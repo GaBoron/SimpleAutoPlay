@@ -11,9 +11,19 @@ from motion import Geometry, color, mix, point, rgb, value
 from postfx import pipeline
 from scene import ink, overlay, paint, particles, perfect, text
 
-ASPECTS = {"16:9": 16 / 9, "2038:1440": 2038 / 1440}
+ASPECTS = ("16:9", "16:10", "3:2", "4:3", "1:1")
 STROKE = 20
 PAPER = (229, 229, 229, 1)
+
+
+def aspect_ratio(text):
+    try:
+        w, h = map(int, text.strip().replace("：", ":").split(":"))
+    except ValueError:
+        raise ValueError("请按宽:高输入画幅，例如 16:9") from None
+    if h <= 0 or not h <= w <= 3 * h:
+        raise ValueError("画幅应在 1:1 到 3:1 之间")
+    return w / h
 
 
 def path(points):
@@ -28,7 +38,7 @@ class Renderer:
     def __init__(self, chart, height, speed=1, hud=True, aspect="16:9"):
         self.chart = chart
         self.height = height
-        self.width = round(height * ASPECTS[aspect] / 2) * 2
+        self.width = round(height * aspect_ratio(aspect) / 2) * 2
         self.aspect = aspect
         # The gameplay field spans the device width. FOV applies to its full height.
         self.field_height = 2000 * height / self.width

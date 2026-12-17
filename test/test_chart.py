@@ -56,6 +56,20 @@ class Motion(unittest.TestCase):
         c = color([{"alpha": 0.7, "color": "#ffffff", "intensity": 6}], 0)
         self.assertEqual(c, (1530, 1530, 1530, 0.7))
 
+    def test_equal_spans_do_not_stretch_notes_at_outer_controls(self):
+        line = {
+            "Offsets": [{}],
+            "Ranges": [{"right_range": 1}],
+            "Rotations": [{}],
+            "Scales": [{"sscale": 1}],
+            "ControlPoints": [{"points": [{"x": x} for x in range(-800, 801, 400)]}],
+        }
+        geo = Geometry(line, 0)
+        for center in (0.125, 0.5, 0.875):
+            self.assertAlmostEqual(
+                abs(geo.position(center + 0.0625) - geo.position(center - 0.0625)), 200
+            )
+
     def test_circle_starts_at_top_and_turns_clockwise(self):
         line = {
             "Offsets": [{}],

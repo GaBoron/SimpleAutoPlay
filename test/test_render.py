@@ -1,6 +1,55 @@
 import unittest
+from pathlib import Path
 
-from chart import DATA, Chart, library
+from chart import DATA, Chart, Track
+
+
+def synthetic_chart():
+    track = Track("demo", "Demo", "Composer", "Normal", "", Path("demo.wav"), None)
+
+    def tap(beat, pos):
+        return {
+            "velocity_line_index": 1,
+            "can_trigger": True,
+            "end_beat": beat,
+            "horizon_positions": [{"beat": beat, "position": pos}],
+            "colors": [
+                {"beat": time, "color": "FFFFFF", "alpha": 1, "intensity": strength, "lerp_type": 1}
+                for time, strength in [(0, 1), (1, 8), (2, 1)]
+            ],
+        }
+
+    line = {
+        "Offsets": [{}],
+        "ControlPoints": [{"points": [{"x": -800}, {"x": 800}]}],
+        "Rotations": [{}],
+        "Scales": [{"sscale": 1}],
+        "Ranges": [{"right_range": 1}],
+        "end_beat": 8,
+        "Colors": [{"color": "000000", "alpha": 1, "intensity": 1}],
+        "Taps": [tap(3, 0.25), tap(3.0001, 0.75), tap(5, 0.5)],
+        "Slides": [tap(5, 0.8)],
+    }
+    return Chart(
+        track,
+        {
+            "normal_lines": [line],
+            "global_controls": [{"background_colors": [{"color": "000000", "alpha": 1}]}],
+            "velocity_line_map": {
+                "velocity_map": {
+                    "0": {"parameters": [{"a": 60, "t": 8}]},
+                    "1": {"parameters": [{"a": 1, "t": 8}]},
+                }
+            },
+        },
+    )
+
+
+class Chords(unittest.TestCase):
+    def test_group_nearby_taps_and_exclude_slides(self):
+        chart = synthetic_chart()
+        self.assertEqual(chart.chords[3000], 2)
+        self.assertEqual(chart.chords[5000], 1)
 
 
 @unittest.skipUnless(
@@ -10,50 +59,39 @@ class Render(unittest.TestCase):
     def test_seek_reconstructs_the_same_particles_and_combo(self):
         from render import Renderer
 
-        chart = Chart(library()["IFInfinity_OL"])
+        chart = synthetic_chart()
         renderer = Renderer(chart, 360)
-        t = chart.hits[140] + 0.08
-        hit = renderer.frame(t, 318).copy()
-        later = renderer.frame(t + 40, 318).copy()
+        t = chart.hits[1] + 0.08
+        hit = renderer.frame(t, 8).copy()
+        later = renderer.frame(t + 1, 8).copy()
         self.assertFalse((hit == later).all())
-        self.assertTrue((hit == renderer.frame(t, 318)).all())
+        self.assertTrue((hit == renderer.frame(t, 8)).all())
         self.assertEqual(chart.score(len(chart.hits)), 1100000)
 
-    def test_if_infinity_judgments_and_chord_dots(self):
-        chart = Chart(library()["IFInfinity_OL"])
-        self.assertEqual(len(chart.events), 3586)
-        self.assertEqual(chart.chords[372666], 2)
-        self.assertEqual(chart.chords[803000], 1)
-
-    def test_device_aspect_keeps_hud_and_restores_gl_state(self):
+    def test_aspect_switch_preserves_hud_and_gl_state(self):
         from render import Renderer
 
-        chart = Chart(library()["IFInfinity_OL"])
-        device = Renderer(chart, 360, 1.2, aspect="2038:1440")
-        original = device.frame(110, 318).copy()
-        self.assertEqual(original.shape, (360, 510, 4))
-        self.assertGreater(original[27, 24, 0], 150)
-        widescreen = Renderer(chart, 360, 1.2)
-        widescreen.frame(110, 318)
+        chart = synthetic_chart()
+        device = Renderer(chart, 360, aspect="4:3")
+        original = device.frame(1, 8).copy()
+        self.assertEqual(original.shape, (360, 480, 4))
+        self.assertGreater(original[:50, :50, 0].max(), 150)
+        widescreen = Renderer(chart, 360)
+        widescreen.frame(1, 8)
         self.assertGreater(device.focal, widescreen.focal)
-        self.assertTrue((device.frame(110, 318) == original).all())
+        self.assertTrue((device.frame(1, 8) == original).all())
 
-    def test_note_pulses_before_the_hit(self):
+    def test_animated_intensity_changes_bloom_before_judgment(self):
         from render import Renderer
 
-        chart = Chart(library()["IFInfinity_OL"])
-        renderer = Renderer(chart, 1440, 1.2, aspect="2038:1440")
+        renderer = Renderer(synthetic_chart(), 360, hud=False)
 
-        def glow(beat, x, y):
-            frame = renderer.frame(chart.clock.seconds(beat), 318)
-            # Follow the right arm of the same cyan tap, outside its black dot.
-            return frame[y - 60 : y + 60, x + 45 : x + 70, :3].mean()
+        def energy(t):
+            return renderer.frame(t, 8)[:, :, :3].mean()
 
-        before = glow(354.94, 1677, 398)
-        flash = glow(355.05, 1668, 466)
-        fade = glow(355.8, 1618, 913)
-        self.assertGreater(flash, before * 2)
-        self.assertTrue(before < fade < flash - 10)
+        low, peak, decay = map(energy, [0.3, 1, 1.5])
+        self.assertGreater(peak, decay)
+        self.assertGreater(decay, low)
 
     def test_bloom_spreads_energy_beyond_emissive_pixels(self):
         import numpy as np

@@ -127,12 +127,12 @@ FOCAL = 1125 * sqrt(3) / 2
 
 
 def cubic(values, i, t):
-    """Uniform Catmull-Rom segment with duplicated endpoint controls."""
+    """Extrapolate the outer controls to keep a straight spline at constant speed."""
     p, q = values[i : i + 2]
     if len(values) == 2:
         return mix(p, q, t), q - p
-    m = (q - values[max(0, i - 1)]) / 2
-    n = (values[min(i + 2, len(values) - 1)] - p) / 2
+    m = (q - values[i - 1]) / 2 if i else q - p
+    n = (values[i + 2] - p) / 2 if i + 2 < len(values) else q - p
     a = 2 * (p - q) + m + n
     b = 3 * (q - p) - 2 * m - n
     return ((a * t + b) * t + m) * t + p, (3 * a * t + 2 * b) * t + m

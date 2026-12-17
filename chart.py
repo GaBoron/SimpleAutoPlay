@@ -144,9 +144,10 @@ def make_note(kind, line, data, scroll):
 
 
 class Chart:
-    def __init__(self, track):
+    def __init__(self, track, data=None):
         self.track = track
-        data = json.loads((DATA / "charts" / (track.id + ".json")).read_text("utf-8"))
+        if data is None:
+            data = json.loads((DATA / "charts" / (track.id + ".json")).read_text("utf-8"))
         velocities = data["velocity_line_map"]["velocity_map"]
         self.clock = Clock(velocities["0"]["parameters"])
         scrolls = {k: Scroll(v) for k, v in velocities.items() if k != "0"}
