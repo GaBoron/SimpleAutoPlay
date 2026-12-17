@@ -28,9 +28,11 @@ class Timing(unittest.TestCase):
         self.assertFalse(make_note("Drags", 0, raw, None).triggers)
         raw["can_trigger"] = True
         note = make_note("Drags", 0, raw, None)
-        self.assertEqual((note.head, note.end, note.triggers), (10, 14, (10, 12)))
+        self.assertEqual((note.head, note.end, note.triggers), (10, 14, (10, 12, 14)))
+        raw["trigger_beats"] += [{"beat": 14}, {"beat": 15}]
+        self.assertEqual(make_note("Drags", 0, raw, None).triggers, (10, 12, 14))
         raw.pop("trigger_beats")
-        self.assertEqual(make_note("Holds", 0, raw, None).triggers, (10,))
+        self.assertEqual(make_note("Holds", 0, raw, None).triggers, (10, 14))
 
 
 class Motion(unittest.TestCase):
@@ -53,6 +55,27 @@ class Motion(unittest.TestCase):
     def test_hdr_highlights_survive_until_tone_mapping(self):
         c = color([{"alpha": 0.7, "color": "#ffffff", "intensity": 6}], 0)
         self.assertEqual(c, (1530, 1530, 1530, 0.7))
+
+    def test_circle_starts_at_top_and_turns_clockwise(self):
+        line = {
+            "Offsets": [{}],
+            "Shapes": [{"radius": 100, "rate": 1}],
+            "Degrees": [{"end_degree": 360}],
+        }
+        g = Geometry(line, 0)
+        self.assertAlmostEqual(abs(g.position(0) - 100j), 0)
+        self.assertAlmostEqual(abs(g.position(0.25, 40) - 140), 0)
+
+    def test_intensity_pulse_and_opacity_are_independent(self):
+        keys = [
+            {"color": "ff8000", "intensity": 1, "alpha": 1},
+            {"beat": 2, "color": "ff8000", "intensity": 30, "alpha": 1, "lerp_type": 1},
+            {"beat": 4, "color": "ff8000", "intensity": 1, "alpha": 0, "lerp_type": 1},
+        ]
+        self.assertEqual(color(keys, 2), (7650, 3840, 0, 1))
+        self.assertEqual(color(keys, 1)[:3], color(keys, 3)[:3])
+        self.assertEqual(color(keys, 3)[3], 0.5)
+        self.assertEqual(color(keys, 4)[3], 0)
 
     def test_flip_changes_perspective_and_keeps_hit_location(self):
         line = {

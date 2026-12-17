@@ -111,10 +111,13 @@ def color(keys, beat, fallback=(0, 0, 0, 1), background=False, hud=False):
     c1, c2 = rgb(a.get(prefix + "color", "")), rgb(b.get("color", ""))
     alpha = mix(a.get(prefix + "alpha", 0), b.get("alpha", 0), t)
     glow = 1 if background else mix(a.get(prefix + "intensity", 0), b.get("intensity", 0), t)
-    if not hud:
-        c1, c2 = map(linear, c1), map(linear, c2)
+    # The keyframes interpolate RGB before the camera clear color is linearized.
+    # ColorDraw receives the material RGB and intensity as separate shader inputs.
+    channels = (max(0, mix(x, y, t)) for x, y in zip(c1, c2))
+    if background and not hud:
+        channels = map(linear, channels)
     return (
-        *(max(0, mix(x, y, t) * glow) for x, y in zip(c1, c2)),
+        *(v * glow for v in channels),
         max(0, min(1, alpha)),
     )
 
@@ -136,7 +139,8 @@ def cubic(values, i, t):
 
 
 class Geometry:
-    def __init__(self, line, beat):
+    def __init__(self, line, beat, focal=FOCAL):
+        self.focal = focal
         self.offset = vector(line["Offsets"], beat, "offset")
         a, b, t, prefix = span(line["Offsets"], beat)
         z = mix(a.get(prefix + "offset", {}).get("z", 0), b.get("offset", {}).get("z", 0), t)
@@ -182,8 +186,8 @@ class Geometry:
         u = min(1, max(0, u))
         if self.circle:
             angle = self.begin + self.sweep * u
-            radial = complex(cos(angle) * self.ratio, sin(angle))
-            tangent = complex(-sin(angle) * self.ratio, cos(angle))
+            radial = complex(sin(angle) * self.ratio, cos(angle))
+            tangent = complex(cos(angle) * self.ratio, -sin(angle))
             if self.sweep < 0:
                 tangent = -tangent
             normal = 1j * tangent / (abs(tangent) or 1)
@@ -199,13 +203,13 @@ class Geometry:
             p, tangent = cubic(self.world, i, t)
             depth, dz = cubic(self.depths, i, t)
             normal = 1j * tangent / (abs(tangent) or 1)
-            tilt = dz * FOCAL / max(0.00001, abs(tangent))
+            tilt = dz * self.focal / max(0.00001, abs(tangent))
         if height:
             # Rotate the travel normal around the local 3D tangent (Rodrigues).
             d = height * depth
             into = d * self.sine / sqrt(1 + tilt * tilt)
             p += normal * (d * self.cosine + 1j * tilt * into)
-            depth += into / FOCAL
+            depth += into / self.focal
         return p / max(0.003, depth), depth
 
     def position(self, u, height=0):

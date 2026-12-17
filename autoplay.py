@@ -4,6 +4,7 @@ import argparse
 import sys
 
 from chart import Chart, library
+from render import ASPECTS
 from video import encode
 
 
@@ -18,6 +19,7 @@ def main():
     parser.add_argument("--list", action="store_true", help="列出所有谱面")
     parser.add_argument("-o", "--output", help="输出 MP4 路径")
     parser.add_argument("--height", type=int, default=1080)
+    parser.add_argument("--aspect", choices=ASPECTS, default="16:9", help="画面比例")
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--start", type=float, default=0, help="起点（秒）")
     parser.add_argument("--length", type=float, help="片段时长（秒）")
@@ -46,6 +48,7 @@ def main():
             args.output,
             height=args.height,
             fps=args.fps,
+            aspect=args.aspect,
             start=args.start,
             length=args.length,
             speed=args.speed,

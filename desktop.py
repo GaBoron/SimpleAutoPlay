@@ -12,7 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageOps, ImageTk
 
 from chart import ROOT, Chart, library
-from render import Renderer
+from render import ASPECTS, Renderer
 from video import RATE, encode
 from video import audio as read_audio
 
@@ -138,9 +138,9 @@ class Studio:
         self.fields = {}
         for i, (key, title, options, default) in enumerate(
             [
-                ("height", "分辨率", ("540p", "720p", "1080p", "1440p", "2160p"), "1080p"),
+                ("height", "分辨率", ("540p", "720p", "1080p", "1440p", "2160p"), "1440p"),
                 ("fps", "帧率", ("30", "60", "120"), "60"),
-                ("speed", "流速", ("0.5", "0.75", "1", "1.25", "1.5", "2"), "1"),
+                ("speed", "流速", ("0.5", "0.75", "1", "1.2", "1.25", "1.5", "2"), "1.2"),
                 ("volume", "打击音", ("0%", "15%", "30%", "45%", "60%", "80%"), "30%"),
                 ("start", "起点（秒）", None, "0"),
                 ("length", "时长（秒）", None, ""),
@@ -164,7 +164,12 @@ class Studio:
         )
         self.music_button = ttk.Button(box, text="选择音频", command=self.choose_music)
         self.music_button.grid(row=2, column=2, columnspan=2, sticky="w")
-        label(box, "时长留空将导出到曲末", 9, MUTED).grid(row=2, column=4, columnspan=2, sticky="e")
+        label(box, "画幅", 9, MUTED).grid(row=2, column=4, sticky="e", padx=6)
+        self.aspect = tk.StringVar(value="2038:1440")
+        ttk.Combobox(
+            box, values=tuple(ASPECTS), textvariable=self.aspect, width=10, state="readonly"
+        ).grid(row=2, column=5, sticky="ew", padx=(0, 6))
+        self.aspect.trace_add("write", self.schedule)
 
     def build_export(self, parent):
         bottom = tk.Frame(parent, bg=PAPER)
@@ -209,7 +214,7 @@ class Studio:
         if not self.running:
             self.status.configure(text="拖动时间轴预览画面")
         self.chart = Chart(track)
-        self.renderer = Renderer(self.chart, 360)
+        self.renderer = Renderer(self.chart, 360, aspect=self.aspect.get())
         self.title.configure(text=f"{track.title}    {track.difficulty}")
         self.music = None
         self.music_button.configure(text="替换音频" if track.music.exists() else "请补充音频")
@@ -265,6 +270,8 @@ class Studio:
         self.pending = None
         t = self.slider.get()
         self.time.configure(text=f"{stamp(t)} / {stamp(self.duration)}")
+        if self.aspect.get() != self.renderer.aspect:
+            self.renderer = Renderer(self.chart, 360, aspect=self.aspect.get())
         self.renderer.speed = float(self.fields["speed"].get())
         self.renderer.hud = self.hud.get()
         frame = self.renderer.frame(t, self.duration)
@@ -287,6 +294,7 @@ class Studio:
         try:
             settings = {
                 "height": int(values["height"][:-1]),
+                "aspect": self.aspect.get(),
                 "fps": int(values["fps"]),
                 "speed": float(values["speed"]),
                 "volume": int(values["volume"][:-1]) / 100,

@@ -84,8 +84,11 @@ _local = threading.local()
 class PostFX:
     def __init__(self, width, height):
         cfg = SCENE["post"]
-        self.ctx = gl.create_standalone_context()
-        self.ctx.gc_mode = "auto"
+        # Keep GL objects on their owning context when the preview changes size.
+        if not hasattr(_local, "context"):
+            _local.context = gl.create_standalone_context()
+            _local.context.gc_mode = "auto"
+        self.ctx = _local.context
         self.size = (width, height)
         self.source = self.texture(self.size)
         self.down = self.program(DOWNSAMPLE)
@@ -96,7 +99,9 @@ class PostFX:
         self.final.program["intensity"] = cfg["intensity"]
         self.final.program["aces"] = cfg["aces"]
         self.chain = []
-        for _ in range(cfg["levels"]):
+        # Prefilter at half resolution, then run the configured downsample passes.
+        levels = cfg["levels"] + 1
+        for _ in range(levels):
             width, height = width // 2, height // 2
             if min(width, height) < cfg["limit"]:
                 break

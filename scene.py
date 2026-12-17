@@ -80,10 +80,10 @@ def text(canvas, s, x, y, size, c, align=2, bold=False, scale=1):
     return w
 
 
-def overlay(canvas, chart, combo, seconds, progress, fg):
+def overlay(canvas, chart, combo, seconds, progress, fg, field_height=1125):
     canvas.save()
     canvas.scale(2000 / 1920, 2000 / 1920)
-    canvas.translate(-960, 540)
+    canvas.translate(-960, field_height * 0.48)
     pause = LAYOUT["PauseButton"]
     sprite(canvas, "pause", pause["x"] + pause["w"] / 2, pause["y"], pause["w"], pause["h"], fg)
 
@@ -113,13 +113,13 @@ def overlay(canvas, chart, combo, seconds, progress, fg):
         box = LAYOUT["ProgressSlide" + side]
         width, h = box["w"], box["h"]
         x, y = 960 + box["x"] - width / 2, box["y"] - h / 2
-        for fraction, opacity in ((1, 0.165), (min(1, max(0, progress * 2 - i)), 1)):
+        for fraction, opacity in ((1, 0.35), (min(1, max(0, progress * 2 - i)), 0.8)):
             if fraction:
                 canvas.drawRoundRect(
                     skia.Rect.MakeXYWH(x, y, width * fraction, h),
                     h / 2,
                     h / 2,
-                    paint(fg, opacity=opacity),
+                    paint((255, 255, 255, opacity)),
                 )
     canvas.restore()
 
@@ -145,7 +145,7 @@ def gradient(keys, t):
     return [mix(x, y, (t - a[0]) / (b[0] - a[0])) for x, y in zip(a[1:], b[1:])]
 
 
-def particles(canvas, pos, age, seed, holding):
+def particles(canvas, pos, age, seed, holding, scale=1):
     for j, p in enumerate(SCENE["particles"]):
         if bool(p["count"]) == holding:
             continue
@@ -161,8 +161,8 @@ def particles(canvas, pos, age, seed, holding):
                 continue
             # Stable sample directions avoid particle flicker when seeking out of order.
             angle = seed * 17.31 + i * 2.4 + j * 4.1
-            radius = (80 if holding else 178) * (1 - (1 - t) ** 3)
-            size = WORLD * p["size"] * sample(p["sizes"], t)
+            radius = scale * (80 if holding else 178) * (1 - (1 - t) ** 3)
+            size = scale * WORLD * p["size"] * sample(p["sizes"], t)
             if size <= 0:
                 continue
             alpha = gradient(p["alpha"], t)[0]
@@ -174,14 +174,14 @@ def particles(canvas, pos, age, seed, holding):
             canvas.restore()
 
 
-def perfect(canvas, pos, age, seed):
+def perfect(canvas, pos, age, seed, scale=1):
     scales = SCENE["scales"]
     for name in ("Ring", "Center"):
 
         def channel(suffix, name=name):
             return sample(SCENE["curves"][name.lower() + suffix], age)
 
-        radius = WORLD * scales["HitEffect"] * scales[name] * channel("Radius") / 2
+        radius = WORLD * scale * scales["HitEffect"] * scales[name] * channel("Radius") / 2
         fill = channel("FillRate")
         alpha = channel("Color.a")
         if radius <= 0 or alpha <= 0 or fill >= 1:
@@ -189,4 +189,4 @@ def perfect(canvas, pos, age, seed):
         c = tuple(round(255 * max(0, channel("Color." + k))) for k in "rgb") + (alpha,)
         width = radius * (1 - fill) if fill > 0 else 0
         canvas.drawCircle(pos.real, pos.imag, radius - width / 2, paint(c, width))
-    particles(canvas, pos, age, seed, False)
+    particles(canvas, pos, age, seed, False, scale)

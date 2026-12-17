@@ -78,6 +78,7 @@ def encode(
     *,
     height=1080,
     fps=60,
+    aspect="16:9",
     speed=1,
     hud=True,
     volume=0.3,
@@ -105,7 +106,7 @@ def encode(
     if stop <= first:
         raise ValueError("片段太短")
     frames = math.ceil((stop - first) * fps / RATE)
-    renderer = Renderer(chart, height, speed, hud)
+    renderer = Renderer(chart, height, speed, hud, aspect)
     destination.parent.mkdir(exist_ok=True, parents=True)
     # Publish only a finalized MP4. Cancellation leaves existing videos untouched.
     with TemporaryDirectory(dir=destination.parent, prefix=".render-") as folder:

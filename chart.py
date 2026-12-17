@@ -114,6 +114,11 @@ class Note:
     triggers: tuple
 
     @property
+    def chord_key(self):
+        # The game truncates beat * 1000, grouping slightly offset subdivisions.
+        return int(self.head * 1000)
+
+    @property
     def long(self):
         return self.kind in ("Holds", "Drags")
 
@@ -132,7 +137,9 @@ def make_note(kind, line, data, scroll):
         head = end = data.get("end_beat", 0)
     triggers = ()
     if data.get("can_trigger"):
-        triggers = tuple(x.get("beat", 0) for x in data.get("trigger_beats", [])) or (head,)
+        beats = {head, end}
+        beats.update(x.get("beat", 0) for x in data.get("trigger_beats", []))
+        triggers = tuple(sorted(t for t in beats if head <= t <= end))
     return Note(kind, line, data, scroll, data.get("start_beat", 0), head, end, triggers)
 
 
@@ -163,7 +170,7 @@ class Chart:
                         self.events.append((self.clock.seconds(beat), note, beat))
         self.events.sort(key=lambda event: event[0])
         self.hits = [item[0] for item in self.events]
-        self.chords = Counter(round(n.head, 4) for n in self.notes if n.triggers)
+        self.chords = Counter(n.chord_key for n in self.notes if n.triggers and not n.slide)
         # One-second bins keep random access cheap when seeking or rendering clips.
         self.bins = {}
         for note in self.notes:
