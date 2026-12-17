@@ -5,3 +5,4 @@ imageio-ffmpeg>=0.6
 Pillow>=11
 numpy>=2
 skia-python>=144
+moderngl>=5.12

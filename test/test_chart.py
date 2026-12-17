@@ -1,0 +1,72 @@
+import unittest
+from math import isclose
+
+from chart import Clock, Scroll, make_note
+from motion import Geometry, color, value
+
+
+class Timing(unittest.TestCase):
+    def test_tempo_changes_are_measured_in_beats(self):
+        clock = Clock([{"a": 120, "t": 4}, {"a": 60, "t": 3}])
+        for beat, sec in [(0, 0), (3, 1.5), (4, 2), (6, 4), (9, 7)]:
+            self.assertAlmostEqual(clock.seconds(beat), sec)
+            self.assertAlmostEqual(clock.beat(sec), beat)
+
+    def test_reversing_speed_and_global_origin(self):
+        data = {"parameters": [{"type": 1, "a": 4, "b": -4, "t": 4}, {"a": -2, "t": 2}]}
+        local = Scroll(data)
+        self.assertEqual(local.distance(22, 20), 4)
+        self.assertEqual(local.distance(24, 20), 0)
+        self.assertEqual(local.distance(27, 20), -6)
+        self.assertEqual(Scroll({**data, "is_global": True}).distance(2, 20), 4)
+
+    def test_long_note_ticks_do_not_promote_decorations_to_hits(self):
+        raw = {
+            "horizon_positions": [{"beat": 10}, {"beat": 14}],
+            "trigger_beats": [{"beat": 10}, {"beat": 12}],
+        }
+        self.assertFalse(make_note("Drags", 0, raw, None).triggers)
+        raw["can_trigger"] = True
+        note = make_note("Drags", 0, raw, None)
+        self.assertEqual((note.head, note.end, note.triggers), (10, 14, (10, 12)))
+        raw.pop("trigger_beats")
+        self.assertEqual(make_note("Holds", 0, raw, None).triggers, (10,))
+
+
+class Motion(unittest.TestCase):
+    def test_immediate_cut_and_explicit_start(self):
+        keys = [
+            {"position": 1},
+            {"beat": 4, "position": 2},
+            {
+                "beat": 8,
+                "start_position": 8,
+                "is_start_state_available": True,
+                "position": 4,
+                "lerp_type": 1,
+            },
+        ]
+        self.assertEqual(value(keys, 3.99, "position"), 1)
+        self.assertEqual(value(keys, 6, "position"), 6)
+        self.assertEqual(value(keys, 8, "position"), 4)
+
+    def test_hdr_highlights_survive_until_tone_mapping(self):
+        c = color([{"alpha": 0.7, "color": "#ffffff", "intensity": 6}], 0)
+        self.assertEqual(c, (1530, 1530, 1530, 0.7))
+
+    def test_flip_changes_perspective_and_keeps_hit_location(self):
+        line = {
+            "ControlPoints": [{"points": [{"x": -800}, {"x": 800}]}],
+            "Offsets": [{}],
+            "Ranges": [{"right_range": 1}],
+            "Scales": [{"sscale": 1}],
+            "Rotations": [{}],
+            "NoteFlips": [{"flip_degree": 90}],
+        }
+        g = Geometry(line, 0)
+        p = g.position(0.75)
+        q = g.position(0.75, 700)
+        self.assertEqual(p, 400 + 0j)
+        self.assertTrue(isclose(q.imag, 0, abs_tol=1e-5))
+        self.assertLess(q.real, 300)
+        self.assertGreater(q.real, 0)

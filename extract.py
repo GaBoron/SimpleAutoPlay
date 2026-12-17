@@ -1,11 +1,16 @@
 """Export the local UnityFS bundles using the matching Simple chart schema."""
+
 import json
 from pathlib import Path
 
 import brotli
 import UnityPy
-from google.protobuf import descriptor_pb2, descriptor_pool, message_factory, json_format
-
+from google.protobuf import (
+    descriptor_pb2,
+    descriptor_pool,
+    json_format,
+    message_factory,
+)
 
 ROOT = Path(__file__).resolve().parent / "data"
 
@@ -28,8 +33,9 @@ def export(bundle, reader):
             if tree["compressFlag"]:
                 blob = brotli.decompress(blob)
             chart = reader.FromString(blob)
-            decoded = json_format.MessageToDict(chart, preserving_proto_field_name=True,
-                                                use_integers_for_enums=True)
+            decoded = json_format.MessageToDict(
+                chart, preserving_proto_field_name=True, use_integers_for_enums=True
+            )
             path.write_text(json.dumps(decoded, ensure_ascii=False, indent=1), encoding="utf-8")
         elif obj.type.name == "AudioClip":
             clip = obj.read()
