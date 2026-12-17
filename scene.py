@@ -3,8 +3,9 @@
 import json
 from bisect import bisect_right
 from functools import lru_cache
-from math import cos, floor, pi, sin, tan
+from math import cos, degrees, exp, floor, pi, sin, tan
 
+import numpy as np
 import skia
 
 from chart import DATA
@@ -80,7 +81,28 @@ def text(canvas, s, x, y, size, c, align=2, bold=False, scale=1):
     return w
 
 
-def overlay(canvas, chart, combo, seconds, progress, fg, field_height=1125):
+class ComboAnimation:
+    """Restart the scale tween at its current value, even after a random seek."""
+
+    def __init__(self, hits):
+        self.hits = hits
+        self.starts = []
+        for i, now in enumerate(hits):
+            self.starts.append(self.scale(i, now))
+
+    def scale(self, combo, seconds):
+        if not combo:
+            return 1.0
+        age = seconds - self.hits[combo - 1]
+        if age < 0.1:
+            start = self.starts[combo - 1]
+            return mix(start, 1.5, 1 - 2 ** (-100 * max(0, age)))
+        if age < 0.4:
+            return 1 + 0.5 * 2 ** (-10 * (age - 0.1) / 0.3)
+        return 1.0
+
+
+def overlay(canvas, chart, combo, scale, progress, fg, field_height=1125):
     canvas.save()
     canvas.scale(2000 / 1920, 2000 / 1920)
     canvas.translate(-960, field_height * 0.48)
@@ -100,26 +122,23 @@ def overlay(canvas, chart, combo, seconds, progress, fg, field_height=1125):
     w = label("AccText", "100.00%" if combo else "0.00%")
     acc = LAYOUT["AccText"]
     text(canvas, "ACC", 1920 + acc["x"] - w - 12, acc["y"] - 3, 20, fg, 4)
-    label("ComboTitle", LAYOUT["ComboTitle"]["text"])
-    age = seconds - chart.hits[combo - 1] if combo else 1
-    # ComboCounter scales to 1.5 over 100 ms and settles over 300 ms.
-    scale = (
-        1 + 0.5 * (1 - (1 - age / 0.1) ** 3)
-        if age < 0.1
-        else 1 + 0.5 * max(0, 1 - (age - 0.1) / 0.3) ** 3
-    )
+    label("ComboTitle", "Autoplay")
     label("ComboText", str(combo), scale)
     for i, side in enumerate(("Left", "Right")):
         box = LAYOUT["ProgressSlide" + side]
         width, h = box["w"], box["h"]
         x, y = 960 + box["x"] - width / 2, box["y"] - h / 2
-        for fraction, opacity in ((1, 0.35), (min(1, max(0, progress * 2 - i)), 0.8)):
+        fill = (255, 235, 132, 0.88) if combo else (255, 255, 255, 0.8)
+        for fraction, tint in (
+            (1, (255, 255, 255, 0.35)),
+            (min(1, max(0, progress * 2 - i)), fill),
+        ):
             if fraction:
                 canvas.drawRoundRect(
                     skia.Rect.MakeXYWH(x, y, width * fraction, h),
                     h / 2,
                     h / 2,
-                    paint((255, 255, 255, opacity * fg[3])),
+                    paint(tint, opacity=fg[3]),
                 )
     canvas.restore()
 
@@ -145,32 +164,60 @@ def gradient(keys, t):
     return [mix(x, y, (t - a[0]) / (b[0] - a[0])) for x, y in zip(a[1:], b[1:])]
 
 
-def particles(canvas, pos, age, seed, holding, scale=1):
+@lru_cache(maxsize=8)
+def particle_mask(name):
+    # Keep the texture's coverage separate from the HDR material color.
+    pixels = image(name).toarray(colorType=skia.ColorType.kRGBA_8888_ColorType)
+    alpha = np.ascontiguousarray(pixels[:, :, 3])
+    return skia.Image.fromarray(alpha, colorType=skia.ColorType.kAlpha_8_ColorType)
+
+
+def emissions(system, age):
+    """Yield emission times and normalized ages, independent of playback history."""
+    elapsed = age - system["delay"]
+    life = system["life"]
+    if elapsed < 0:
+        return
+    if system["count"]:
+        if elapsed < life:
+            for i in range(system["count"]):
+                yield i, system["delay"], elapsed / life
+    else:
+        rate = system["rate"]
+        for i in range(max(1, floor((elapsed - life) * rate) + 1), floor(elapsed * rate) + 1):
+            yield i, system["delay"] + i / rate, (elapsed - i / rate) / life
+
+
+def particles(canvas, pos, age, seed, scale, trail=None):
+    holding = trail is not None
     for j, p in enumerate(SCENE["particles"]):
         if bool(p["count"]) == holding:
             continue
-        if holding:
-            indices = range(
-                max(0, floor((age - p["life"]) * p["rate"]) + 1), floor(age * p["rate"]) + 1
-            )
-        else:
-            indices = range(p["count"])
-        for i in indices:
-            t = (age - i / p["rate"] if holding else age) / p["life"]
-            if t < 0 or t >= 1:
-                continue
-            # Stable sample directions avoid particle flicker when seeking out of order.
-            angle = seed * 17.31 + i * 2.4 + j * 4.1
-            radius = scale * (80 if holding else 178) * (1 - (1 - t) ** 3)
+        for i, birth, t in emissions(p, age):
             size = scale * WORLD * p["size"] * sample(p["sizes"], t)
-            if size <= 0:
-                continue
             alpha = gradient(p["alpha"], t)[0]
-            c = tuple(round(255 * min(1, max(0, v))) for v in gradient(p["colors"], t)) + (alpha,)
+            if size <= 0 or alpha <= 0:
+                continue
+            # A zero velocity modifier keeps the pulse on the moving contact.
+            # Only the fragments disperse from their individual spawn locations.
+            center = pos
+            rotation = 0
+            if p["speed"]:
+                if holding:
+                    center = trail(birth)
+                phase = seed * 17.31 + i * 2.4 + j * 4.1
+                direction = phase + sin(phase * 9.1) * 0.48
+                # Approximate velocity limiting and drag with a damped trajectory.
+                span = 0.65 + 0.35 * cos(phase * 5.6)
+                radius = scale * (250 if holding else 205) * span * (1 - exp(-7 * t))
+                center += radius * complex(cos(direction), sin(direction))
+                rotation = degrees(p["spin"] * (age - birth) * sin(phase * 8.9))
+            color = tuple(255 * p["intensity"] * v for v in gradient(p["colors"], t))
             canvas.save()
-            canvas.translate(pos.real + radius * cos(angle), pos.imag + radius * sin(angle))
-            canvas.rotate(angle * 180 / pi + 180 * t)
-            sprite(canvas, p["name"], 0, 0, size, size, c)
+            canvas.translate(center.real, center.imag)
+            canvas.rotate(rotation)
+            rect = skia.Rect.MakeXYWH(-size / 2, -size / 2, size, size)
+            canvas.drawImageRect(particle_mask(p["name"]), rect, SAMPLE, paint((*color, alpha)))
             canvas.restore()
 
 
@@ -189,4 +236,4 @@ def perfect(canvas, pos, age, seed, scale=1):
         c = tuple(round(255 * max(0, channel("Color." + k))) for k in "rgb") + (alpha,)
         width = radius * (1 - fill) if fill > 0 else 0
         canvas.drawCircle(pos.real, pos.imag, radius - width / 2, paint(c, width))
-    particles(canvas, pos, age, seed, False, scale)
+    particles(canvas, pos, age, seed, scale)

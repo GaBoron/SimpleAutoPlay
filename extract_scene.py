@@ -103,8 +103,21 @@ def particle(system, assets):
     initial = d["InitialModule"]
     emission = d["EmissionModule"]
     gradient = d["ColorModule"]["gradient"]["maxGradient"]
+    velocity = d["VelocityModule"]
+    speed = initial["startSpeed"]["scalar"]
+    if velocity["enabled"]:
+        speed *= velocity["speedModifier"]["scalar"]
+    rotation = sum(
+        d[key]["curve"]["scalar"]
+        for key in ("RotationModule", "RotationBySpeedModule")
+        if d[key]["enabled"]
+    )
     return {
         "name": name,
+        "delay": d["startDelay"]["scalar"],
+        "intensity": dict(material.m_SavedProperties.m_Floats).get("_Intensity", 1),
+        "speed": speed,
+        "spin": rotation,
         "life": initial["startLifetime"]["scalar"],
         "rate": emission["rateOverTime"]["scalar"],
         "count": sum(int(v["countCurve"]["scalar"]) for v in emission["m_Bursts"]),

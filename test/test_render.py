@@ -1,10 +1,11 @@
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from chart import DATA, Chart, Track
 
 
-def synthetic_chart():
+def synthetic_chart(*, drag=False):
     track = Track("demo", "Demo", "Composer", "Normal", "", Path("demo.wav"), None)
 
     def tap(beat, pos):
@@ -30,6 +31,16 @@ def synthetic_chart():
         "Taps": [tap(3, 0.25), tap(3.0001, 0.75), tap(5, 0.5)],
         "Slides": [tap(5, 0.8)],
     }
+    if drag:
+        line["Taps"] = line["Slides"] = []
+        line["Drags"] = [
+            {
+                "velocity_line_index": 1,
+                "can_trigger": True,
+                "horizon_positions": [{"beat": 1, "position": 0.2}, {"beat": 2, "position": 0.8}],
+                "trigger_beats": [{"beat": 1.5}],
+            }
+        ]
     return Chart(
         track,
         {
@@ -56,6 +67,40 @@ class Chords(unittest.TestCase):
     (DATA / "scene/scene.json").exists(), "requires the local Simple assets and OpenGL 3.3"
 )
 class Render(unittest.TestCase):
+    def test_rapid_hits_resume_current_combo_scale_and_then_settle(self):
+        from scene import ComboAnimation
+
+        animation = ComboAnimation([1, 1.08, 1.08, 1.16, 2])
+        self.assertEqual(animation.scale(5, 2), 1)
+        for i, hit in enumerate(animation.hits[1:4], 1):
+            self.assertAlmostEqual(animation.scale(i, hit), animation.scale(i + 1, hit))
+            self.assertGreater(animation.scale(i + 1, hit), 1.49)
+        self.assertLess(animation.scale(4, 1.36), 1.1)
+        self.assertEqual(animation.scale(4, 1.6), 1)
+
+    def test_drag_ticks_count_but_only_endpoints_flash(self):
+        from render import Renderer
+
+        chart = synthetic_chart(drag=True)
+        renderer = Renderer(chart, 360)
+        self.assertEqual(chart.hits, [1, 1.5, 2])
+        with patch("render.perfect") as flash:
+            renderer.effects(2, len(chart.hits))
+        self.assertEqual([call.args[2] for call in flash.call_args_list], [1, 0])
+        self.assertNotEqual(flash.call_args_list[0].args[1], flash.call_args_list[1].args[1])
+
+    def test_stationary_pulse_stays_on_contact_while_fragments_trail(self):
+        from scene import particles
+
+        canvas = Mock()
+        trail = Mock(return_value=0j)
+        for age, pos in [(0.36, 20 + 30j), (0.46, 60 + 90j)]:
+            canvas.reset_mock()
+            trail.reset_mock()
+            particles(canvas, pos, age, 1, 1, trail)
+            canvas.translate.assert_any_call(pos.real, pos.imag)
+            self.assertTrue(any(0 < call.args[0] < age for call in trail.call_args_list))
+
     def test_seek_reconstructs_the_same_particles_and_combo(self):
         from render import Renderer
 

@@ -9,7 +9,7 @@ import skia
 
 from motion import Geometry, color, mix, point, rgb, value
 from postfx import pipeline
-from scene import ink, overlay, paint, particles, perfect, text
+from scene import ComboAnimation, ink, overlay, paint, particles, perfect, text
 
 ASPECTS = ("16:9", "16:10", "3:2", "4:3", "1:1")
 STROKE = 20
@@ -37,6 +37,7 @@ def path(points):
 class Renderer:
     def __init__(self, chart, height, speed=1, hud=True, aspect="16:9"):
         self.chart = chart
+        self.combo_animation = ComboAnimation(chart.hits)
         self.height = height
         self.width = round(height * aspect_ratio(aspect) / 2) * 2
         self.aspect = aspect
@@ -129,7 +130,7 @@ class Renderer:
         a, b = max(0, u - half), min(1, u + half)
         self.stroke((geo.project(mix(a, b, i / 15), height) for i in range(16)), c, STROKE)
 
-    def draw_note(self, note, geo, beat, seconds):
+    def draw_note(self, note, geo, beat):
         # A collapsed arc has no short-note span. Its center marker must
         # disappear with the stroke, even while the parent line is transparent.
         if not note.long and geo.circle and not geo.sweep:
@@ -159,22 +160,38 @@ class Renderer:
             self.short_body(geo, u, height, c)
         if z < 0.003:
             return
-        if note.long and beat >= note.head and note.triggers:
-            particles(
-                self.canvas,
-                p,
-                seconds - self.chart.clock.seconds(note.head),
-                note.head,
-                True,
-                self.field_height / 1125,
-            )
         if not note.slide:
             multi = self.chart.chords[note.chord_key] > 1
             self.dots.append((p, z, multi, c[3]))
 
+    def holding_effect(self, note, geo, beat, seconds):
+        start = self.chart.clock.seconds(note.head)
+        curve = note.raw["horizon_positions"]
+        u = value(curve, beat, "position")
+        pos, z = geo.project(u)
+        if z < 0.003:
+            return
+
+        def trail(birth):
+            event_beat = self.chart.clock.beat(start + birth)
+            origin = Geometry(self.chart.lines[note.line], event_beat, self.focal)
+            return origin.position(value(curve, event_beat, "position"))
+
+        particles(
+            self.canvas,
+            pos,
+            seconds - start,
+            note.head + value(curve, note.head, "position"),
+            self.field_height / 1125,
+            trail,
+        )
+
     def effects(self, seconds, combo):
         chart = self.chart
-        for when, note, hit in chart.events[bisect_right(chart.hits, seconds - 1) : combo]:
+        for when, note, hit in chart.events[bisect_right(chart.hits, seconds - 1.1) : combo]:
+            # Interior drag ticks score without starting another blue hit ring.
+            if note.kind == "Drags" and hit not in (note.head, note.end):
+                continue
             u = value(note.raw["horizon_positions"], hit, "position")
             pos = Geometry(chart.lines[note.line], hit, self.focal).position(u)
             perfect(self.canvas, pos, seconds - when, hit + u, self.field_height / 1125)
@@ -200,14 +217,31 @@ class Renderer:
                 if c[3]:
                     geometries[i] = Geometry(line, beat, self.focal)
                     layers.append((geometries[i], c, i >= chart.flip_start))
-        for geo, c, straight in sorted(layers, key=lambda row: row[0].depth):
-            self.draw_line(geo, c, straight)
-        self.dots = []
+        notes = []
         for note in chart.bins.get(int(seconds), ()):
             if note.spawn <= beat < note.end:
                 if note.line not in geometries:
                     geometries[note.line] = Geometry(chart.lines[note.line], beat, self.focal)
-                self.draw_note(note, geometries[note.line], beat, seconds)
+                notes.append((note, geometries[note.line]))
+
+        # Wide projected bands form the backdrop. Keep gameplay lines and
+        # note heads legible over the burst and continuous hold effects.
+        foreground = []
+        for geo, c, straight in sorted(layers, key=lambda row: row[0].depth):
+            if geo.depth > 0 and STROKE / geo.depth > self.field_height / 5:
+                self.draw_line(geo, c, straight)
+            else:
+                foreground.append((geo, c, straight))
+        combo = bisect_right(chart.hits, seconds)
+        self.effects(seconds, combo)
+        for note, geo in notes:
+            if note.long and beat >= note.head and note.triggers:
+                self.holding_effect(note, geo, beat, seconds)
+        for geo, c, straight in foreground:
+            self.draw_line(geo, c, straight)
+        self.dots = []
+        for note, geo in notes:
+            self.draw_note(note, geo, beat)
         # Dot instances sit above connected bodies and retain a dark outline
         # independently of the animated emissive color of the note.
         for p, z, multi, alpha in self.dots:
@@ -215,8 +249,6 @@ class Renderer:
             self.canvas.drawCircle(
                 p.real, p.imag, 19.5 / z, paint((0 if multi else 166, 166, 166, alpha))
             )
-        combo = bisect_right(chart.hits, seconds)
-        self.effects(seconds, combo)
         for item in chart.texts:
             age = beat - item.get("start_beat", 0)
             left = item["end_beat"] - beat
@@ -243,5 +275,13 @@ class Renderer:
             self.hdr, (1 + brightness, 1 + saturation, 1 + contrast), self.pixels
         )
         if self.hud:
-            overlay(self.ui, chart, combo, seconds, seconds / duration, fg, self.field_height)
+            overlay(
+                self.ui,
+                chart,
+                combo,
+                self.combo_animation.scale(combo, seconds),
+                seconds / duration,
+                fg,
+                self.field_height,
+            )
         return self.pixels
