@@ -35,7 +35,7 @@ def path(points):
 
 
 class Renderer:
-    def __init__(self, chart, height, speed=1, hud=True, aspect="16:9"):
+    def __init__(self, chart, height, speed=1, hud=True, aspect="16:9", *, gpu=False):
         self.chart = chart
         self.combo_animation = ComboAnimation(chart.hits)
         self.height = height
@@ -48,13 +48,22 @@ class Renderer:
         self.hud = hud
         self.pixels = np.empty((height, self.width, 4), dtype=np.uint8)
         self.surface = skia.Surface(self.pixels, colorType=skia.ColorType.kBGRA_8888_ColorType)
-        self.hdr = np.empty((height, self.width, 4), dtype=np.float16)
-        self.world = skia.Surface(self.hdr, colorType=skia.ColorType.kRGBA_F16_ColorType)
+        self.gpu = pipeline(self.width, height) if gpu else None
+        if self.gpu:
+            self.hdr = self.world = self.gpu.gpu_surface()
+        else:
+            self.hdr = np.empty((height, self.width, 4), dtype=np.float16)
+            self.world = skia.Surface(self.hdr, colorType=skia.ColorType.kRGBA_F16_ColorType)
         self.canvas = self.world.getCanvas()
         self.ui = self.surface.getCanvas()
         for canvas in (self.canvas, self.ui):
             canvas.translate(self.width / 2, height / 2)
             canvas.scale(self.width / 2000, -self.width / 2000)
+
+    def close(self):
+        if self.gpu:
+            self.gpu.release_gpu()
+            self.gpu = None
 
     def stroke(self, samples, c, width):
         run = []
@@ -271,7 +280,7 @@ class Renderer:
                     (*rgb(item.get("text_color", "")), opacity),
                 )
                 self.canvas.restore()
-        pipeline(self.width, self.height).process(
+        (self.gpu or pipeline(self.width, self.height)).process(
             self.hdr, (1 + brightness, 1 + saturation, 1 + contrast), self.pixels
         )
         if self.hud:

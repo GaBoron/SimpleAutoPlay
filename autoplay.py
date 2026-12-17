@@ -25,6 +25,12 @@ def main():
     parser.add_argument("--speed", type=float, default=1, help="音符流速倍率")
     parser.add_argument("--volume", type=float, default=0.3, help="打击音音量，0 为关闭")
     parser.add_argument("--music", help="替代音频文件")
+    parser.add_argument(
+        "--acceleration",
+        choices=("auto", "gpu", "cpu"),
+        default="auto",
+        help="自动选择、GPU 绘制与 NVENC、兼容模式",
+    )
     parser.add_argument("--no-hud", action="store_true")
     args = parser.parse_args()
     tracks = library()
@@ -54,6 +60,8 @@ def main():
             volume=args.volume,
             music=args.music,
             hud=not args.no_hud,
+            acceleration=args.acceleration,
+            status=print,
             progress=lambda v: print(f"\r{v:.1%}", end="", flush=True),
         )
         print("\n", path)

@@ -3,6 +3,7 @@
 import threading
 
 import moderngl as gl
+import skia
 
 from scene import SCENE
 
@@ -121,8 +122,39 @@ class PostFX:
             shader["lower"] = 1
         return self.ctx.vertex_array(shader, [])
 
+    def gpu_surface(self):
+        """Draw straight into the RGBA16F texture sampled by the bloom passes."""
+        self.ganesh = skia.GrDirectContext.MakeGL()
+        if self.ganesh is None:
+            raise RuntimeError("无法创建 Skia GPU 上下文")
+        # GL_TEXTURE_2D and GL_RGBA16F, owned by ModernGL.
+        texture = skia.GrGLTextureInfo(0x0DE1, self.source.glo, 0x881A)
+        self.backend = skia.GrBackendTexture(*self.size, skia.GrMipmapped.kNo, texture)
+        surface = skia.Surface.MakeFromBackendTexture(
+            self.ganesh,
+            self.backend,
+            skia.kTopLeft_GrSurfaceOrigin,
+            4,
+            skia.ColorType.kRGBA_F16_ColorType,
+            None,
+        )
+        if surface is None:
+            self.release_gpu()
+            raise RuntimeError("显卡不支持 HDR 多重采样")
+        return surface
+
+    def release_gpu(self):
+        # The worker's native GL context must still be current during teardown.
+        self.ganesh.releaseResourcesAndAbandonContext()
+
     def process(self, source, grade, dest):
-        self.source.write(source)
+        if isinstance(source, skia.Surface):
+            source.flushAndSubmit()
+            self.ganesh.resetGLTextureBindings()
+            self.ctx.enable_only(0)
+            self.ganesh.resetContext()
+        else:
+            self.source.write(source)
         last = self.source
         for i, fb in enumerate(self.chain):
             last.use(0)

@@ -10,10 +10,9 @@ import numpy as np
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from chart import DATA, ROOT
-from render import Renderer
+from encoding import HIDDEN, Settings, mux, render_video
 
 RATE = 48000
-HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def pcm(path):
@@ -87,6 +86,8 @@ def encode(
     music=None,
     progress=None,
     cancel=None,
+    acceleration="auto",
+    status=None,
 ):
     destination = Path(destination or ROOT / "renders" / (chart.track.id + ".mp4")).resolve()
     if destination.suffix.lower() != ".mp4":
@@ -106,7 +107,7 @@ def encode(
     if stop <= first:
         raise ValueError("片段太短")
     frames = math.ceil((stop - first) * fps / RATE)
-    renderer = Renderer(chart, height, speed, hud, aspect)
+    config = Settings(height, aspect, fps, speed, hud, first / RATE, duration)
     destination.parent.mkdir(exist_ok=True, parents=True)
     # Publish only a finalized MP4. Cancellation leaves existing videos untouched.
     with TemporaryDirectory(dir=destination.parent, prefix=".render-") as folder:
@@ -115,57 +116,24 @@ def encode(
         with wave.open(str(wav), "wb") as out:
             out.setparams((2, 2, RATE, 0, "NONE", ""))
             out.writeframes(samples[first:stop].tobytes())
-        cmd = [
-            get_ffmpeg_exe(),
-            "-v",
-            "error",
-            "-nostdin",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "bgra",
-            "-s",
-            f"{renderer.width}x{height}",
-            "-r",
-            str(fps),
-            "-i",
-            "pipe:0",
-            "-i",
-            str(wav),
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            "16",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "256k",
-            "-movflags",
-            "+faststart",
-            "-metadata",
-            "title=" + chart.track.title + " · " + chart.track.difficulty,
-            str(mp4),
-        ]
-        with subprocess.Popen(cmd, stdin=subprocess.PIPE, creationflags=HIDDEN) as proc:
-            try:
-                for i in range(frames):
-                    if cancel and cancel.is_set():
-                        raise InterruptedError("已取消")
-                    pixels = renderer.frame(first / RATE + i / fps, duration)
-                    proc.stdin.write(memoryview(pixels).cast("B"))
-                    if progress and i % max(1, fps // 4) == 0:
-                        progress(i / frames)
-                proc.stdin.close()
-                if proc.wait():
-                    raise RuntimeError(f"FFmpeg 编码失败，退出码 {proc.returncode}")
-            except BaseException:
-                if proc.poll() is None:
-                    proc.kill()
-                raise
+
+        def update(fraction):
+            if progress:
+                progress(min(fraction, 0.995))
+
+        parts = render_video(
+            chart,
+            config,
+            mp4.parent,
+            frames,
+            acceleration,
+            update,
+            cancel,
+            status or (lambda _: None),
+        )
+        if cancel and cancel.is_set():
+            raise InterruptedError("已取消")
+        mux(parts, wav, mp4, chart.track.title + " · " + chart.track.difficulty)
         if cancel and cancel.is_set():
             raise InterruptedError("已取消")
         mp4.rename(destination)
