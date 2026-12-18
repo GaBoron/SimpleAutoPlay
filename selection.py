@@ -3,10 +3,11 @@
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -37,6 +38,7 @@ from interface import (
     FitLabel,
     asset,
     button,
+    copy_icon,
     download_icon,
     font,
     label,
@@ -52,6 +54,56 @@ def group_tracks(tracks, pack="", query=""):
         if (not pack or t.chapter_title == pack) and t.matches(query):
             songs.setdefault(t.song, []).append(t)
     return list(songs.values())
+
+
+def song_info(track, tracks):
+    """Format the full song, even when a search only shows one of its charts."""
+    chapter = track.chapter_title or track.chapter
+    number = track.chapter.removeprefix("Chapter")
+    if track.chapter.startswith("Chapter") and number.isdigit():
+        chapter = f"C{number} {chapter}"
+    elif track.chapter.startswith("DLC") and track.chapter != chapter:
+        chapter = f"{track.chapter} {chapter}"
+    sections = [
+        track.title,
+        f"曲师：{track.artist or '—'}\n曲绘：{track.illustrator or '—'}\n章节：{chapter or '—'}",
+    ]
+    # The library is in ascending HardIndex order. List the hardest chart first.
+    sections.extend(
+        f"难度：{t.difficulty_label}\n谱师：{t.charter or '—'}"
+        for t in reversed(tracks)
+        if t.song == track.song
+    )
+    return "\n\n".join(sections).replace("\xa0", " ")
+
+
+class CopySongButton(QPushButton):
+    def __init__(self, tracks):
+        super().__init__("复制歌曲信息")
+        self.tracks = tracks
+        self.setCursor(HAND)
+        self.setIcon(copy_icon())
+        self.setMinimumWidth(self.sizeHint().width())
+        self.clicked.connect(self.copy)
+        self.reset_timer = QTimer(self)
+        self.reset_timer.setSingleShot(True)
+        self.reset_timer.timeout.connect(self.reset_text)
+        self.set_song(None)
+
+    def set_song(self, track):
+        self.reset_text()
+        self.info = song_info(track, self.tracks) if track else ""
+        self.setEnabled(bool(self.info))
+        self.setToolTip(self.info)
+
+    def reset_text(self):
+        self.reset_timer.stop()
+        self.setText("复制歌曲信息")
+
+    def copy(self):
+        QApplication.clipboard().setText(self.info)
+        self.setText("已复制")
+        self.reset_timer.start(1600)
 
 
 def save_cover(source, dest):
@@ -304,6 +356,8 @@ class Picker(QWidget):
         top.addSpacing(7)
         top.addWidget(self.sub)
         top.addStretch()
+        self.copy_info = CopySongButton(tracks)
+        top.addWidget(self.copy_info)
         self.download = button("导出曲绘", self.export_cover)
         self.download.setIcon(download_icon())
         top.addWidget(self.download)
@@ -329,11 +383,11 @@ class Picker(QWidget):
         self.stats.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         song.addWidget(self.stats)
         content.addLayout(song)
-        footer = QHBoxLayout()
-        credits = QVBoxLayout()
         self.levels = QHBoxLayout()
         self.levels.setSpacing(9)
-        credits.addLayout(self.levels)
+        content.addLayout(self.levels)
+        footer = QHBoxLayout()
+        credits = QVBoxLayout()
         self.illust = FitLabel(14, False, DIM)
         self.charter = FitLabel(14, False, DIM)
         credits.addWidget(self.illust)
@@ -364,7 +418,7 @@ class Picker(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, song)
             item.setToolTip(
                 f"{t.chapter_title}   {t.title}\n{t.artist}\n"
-                + "    ".join(x.difficulty for x in song)
+                + "    ".join(x.difficulty_label for x in song)
             )
             self.list.addItem(item)
         self.list.blockSignals(False)
@@ -374,6 +428,7 @@ class Picker(QWidget):
             self.list.setCurrentRow(row)
         else:
             self.track = None
+            self.copy_info.set_song(None)
 
     def select_song(self, item):
         if not item:
@@ -382,6 +437,7 @@ class Picker(QWidget):
         t = song[0]
         self.chapter.setText(t.chapter_title)
         self.sub.setText(t.chapter if t.chapter != t.chapter_title else "")
+        self.copy_info.set_song(t)
         if not self.track or self.track.cover != t.cover:
             self.art.pix = QPixmap(str(t.cover)) if t.cover else QPixmap()
         self.art.setEnabled(bool(t.cover))
@@ -402,7 +458,7 @@ class Picker(QWidget):
         for t in song:
             key = t.difficulty.split()[0]
             tint = LEVELS.get(key, PURPLE)
-            b = button(t.difficulty, partial(self.select_chart, t, True))
+            b = button(t.difficulty_label, partial(self.select_chart, t, True))
             b.setFont(font(16, True))
             b.setToolTip(t.id + "   " + t.charter)
             b.setCheckable(True)

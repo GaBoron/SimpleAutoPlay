@@ -44,7 +44,7 @@ from interface import (
 )
 from motion import aspect_ratio
 from render import ASPECTS, Renderer
-from selection import Gallery, Picker
+from selection import CopySongButton, Gallery, Picker
 from video import RATE, audio, encode
 
 
@@ -119,7 +119,7 @@ class Frame(QLabel):
 class Preview(QWidget):
     back = Signal()
 
-    def __init__(self):
+    def __init__(self, tracks):
         super().__init__()
         self.chart = None
         self.renderer = None
@@ -139,6 +139,8 @@ class Preview(QWidget):
         head.addWidget(self.name, 1)
         self.chart_id = label("", 15, True, DIM)
         head.addWidget(self.chart_id)
+        self.copy_info = CopySongButton(tracks)
+        head.addWidget(self.copy_info)
         layout.addLayout(head)
         self.picture = Frame()
         layout.addWidget(self.picture, 1)
@@ -224,8 +226,9 @@ class Preview(QWidget):
         layout.addLayout(bottom)
 
     def load(self, chart):
-        self.name.setText(f"{chart.track.title}    {chart.track.difficulty}")
+        self.name.setText(f"{chart.track.title}    {chart.track.difficulty_label}")
         self.chart_id.setText(chart.track.id)
+        self.copy_info.set_song(chart.track)
         if chart is not self.chart:
             self.chart = chart
             self.renderer = None
@@ -413,7 +416,7 @@ class Studio(Stage):
         tracks = list(library().values())
         self.picker = Picker(tracks)
         self.gallery = Gallery(tracks)
-        self.preview = Preview()
+        self.preview = Preview(tracks)
         self.zoom = QWidget()
         view = QVBoxLayout(self.zoom)
         self.zoomed = Frame()

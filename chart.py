@@ -5,6 +5,7 @@ import json
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -14,6 +15,23 @@ DATA = ROOT / "data"
 def rows(name):
     with (DATA / f"Config_{name}.csv").open(encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f))
+
+
+def chart_constants():
+    try:
+        table = rows("RksChartConstants")
+    except FileNotFoundError:
+        return {}
+    constants = {}
+    for row in table:
+        try:
+            value = float(row.get("chartConstant") or "")
+        except ValueError:
+            continue
+        if isfinite(value) and value > 0:
+            # A table from a different build may list a different level for the same ID.
+            constants[row.get("chartId"), row.get("displayLevel")] = value
+    return constants
 
 
 @dataclass(frozen=True)
@@ -29,10 +47,17 @@ class Track:
     illustrator: str = ""
     chapter_title: str = ""
     order: tuple = ()
+    constant: float | None = None
 
     @property
     def song(self):
         return self.id.rsplit("_", 1)[0]
+
+    @property
+    def difficulty_label(self):
+        if self.constant is None:
+            return self.difficulty
+        return f"{self.difficulty} ({self.constant:.1f})"
 
     def matches(self, query):
         fields = (
@@ -43,7 +68,7 @@ class Track:
             self.id,
             self.chapter,
             self.chapter_title,
-            self.difficulty,
+            self.difficulty_label,
         )
         text = " ".join(fields).casefold()
         return all(word in text for word in query.casefold().split())
@@ -53,6 +78,7 @@ def library():
     packs = {p["Index"]: p for p in rows("Chapter")}
     songs = {s["MusicName"]: s for s in rows("Music")}
     catalog = {s["ChartPath"]: s for s in rows("Chart")}
+    constants = chart_constants()
     covers = {p.stem.split(".")[0]: p for p in (DATA / "covers").glob("*.png")}
     result = {}
     for path in sorted((DATA / "charts").glob("*.json")):
@@ -65,7 +91,7 @@ def library():
             s.get("Title", name).strip(),
             s.get("Composer", ""),
             (c.get("HardText", level) + " " + c.get("HardNumber", "")).strip(),
-            c.get("Chapter", "未收录"),
+            c.get("Chapter", s.get("Chapter", "未收录")),
             DATA / "music" / (name + ".wav"),
             covers.get(s.get("IllustrationPath")),
             c.get("Charter", "").strip(),
@@ -77,6 +103,7 @@ def library():
                 name,
                 int(c.get("HardIndex", 99999)),
             ),
+            constant=constants.get((path.stem, c.get("HardNumber"))),
         )
     return dict(sorted(result.items(), key=lambda item: item[1].order))
 

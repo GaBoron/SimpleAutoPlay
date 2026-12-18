@@ -58,7 +58,7 @@ def main():
             print(
                 name,
                 t.title,
-                t.difficulty,
+                t.difficulty_label,
                 t.artist,
                 "" if t.music.exists() else "缺音频",
                 sep="\t",

@@ -150,6 +150,22 @@ class Choice(QComboBox):
         p.drawLine(x, y + 3, x + 5, y - 2)
 
 
+def copy_icon():
+    pix = QPixmap(40, 40)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = painter(pix)
+    p.setPen(QPen(QColor(INK), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawRoundedRect(13, 12, 21, 24, 4, 4)
+    path = QPainterPath()
+    path.moveTo(6, 27)
+    path.lineTo(6, 8)
+    path.quadTo(6, 4, 10, 4)
+    path.lineTo(26, 4)
+    p.drawPath(path)
+    p.end()
+    return QIcon(pix)
+
+
 def download_icon():
     pix = QPixmap(40, 40)
     pix.fill(Qt.GlobalColor.transparent)
