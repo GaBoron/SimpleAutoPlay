@@ -36,6 +36,55 @@ class Timing(unittest.TestCase):
 
 
 class Motion(unittest.TestCase):
+    def test_omitted_zero_beat_can_follow_a_negative_keyframe(self):
+        keys = [{"beat": -2, "position": 1}, {"lerp_type": 1}]
+        self.assertEqual(value(keys, -1, "position"), 0.5)
+
+    def test_notes_follow_distance_around_a_corner(self):
+        line = {
+            "Offsets": [{}],
+            "Rotations": [{}],
+            "Scales": [{"sscale": 1}],
+            "Ranges": [{"right_range": 1}],
+            "ControlPoints": [{"points": [{}, {"x": 100}, {"x": 100, "y": 100}]}],
+        }
+        g = Geometry(line, 0)
+        # Reference distances from a dense polyline of the two Hermite segments.
+        self.assertAlmostEqual(g.curve.length, 204.099, places=2)
+        self.assertLess(abs(g.position(0.25) - (50.615 - 6.311j)), 0.01)
+        self.assertAlmostEqual(g.position(0.5), 100)
+        self.assertLess(abs(g.position(0.75) - (106.311 + 49.385j)), 0.01)
+
+    def test_short_body_moves_as_one_arc_and_marker_uses_the_clipped_midpoint(self):
+        line = {
+            "Offsets": [{}],
+            "Shapes": [{"radius": 220, "rate": 1}],
+            "Degrees": [{"end_degree": 180}],
+        }
+        g = Geometry(line, 0)
+        (marker, _), body = g.short_note(0, 0)
+        (falling, _), moved = g.short_note(0, 80)
+        # A 110-unit half chord spans 30 degrees. At u=0 only half the key fits.
+        self.assertAlmostEqual(marker, g.position(15 / 180))
+        self.assertAlmostEqual(falling - marker, 80j)
+        pairs = list(zip(body, moved, strict=True))
+        self.assertEqual(len(pairs), 16)
+        for (start, _), (end, _) in pairs:
+            self.assertAlmostEqual(end - start, 80j)
+
+    def test_polygon_stops_at_last_whole_step_in_either_direction(self):
+        line = {
+            "Offsets": [{}],
+            "Shapes": [{"radius": 100, "rate": 2}],
+            "Degrees": [{"end_degree": 200, "delta_degree": 90}],
+        }
+        for direction in (1, -1):
+            line["Degrees"][0]["end_degree"] = direction * 200
+            samples = list(Geometry(line, 0).line_samples())
+            self.assertEqual(len(samples), 3)
+            self.assertAlmostEqual(samples[1][0], direction * 200)
+            self.assertAlmostEqual(samples[-1][0], -100j)
+
     def test_immediate_cut_and_explicit_start(self):
         keys = [
             {"position": 1},

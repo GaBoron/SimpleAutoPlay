@@ -3,7 +3,9 @@
 from bisect import bisect_right
 from cmath import rect
 from functools import lru_cache
-from math import cos, pi, radians, sin, sqrt
+from math import asin, cos, pi, radians, sin, sqrt
+
+from .curves import JudgmentCurve
 
 
 def aspect_ratio(text):
@@ -71,7 +73,7 @@ def span(keys, beat):
         return key, key, 0, ""
     left, right = keys[index - 1], keys[index]
     begin = left.get("beat", 0)
-    t = ease(right.get("lerp_type", 0), (beat - begin) / (right["beat"] - begin))
+    t = ease(right.get("lerp_type", 0), (beat - begin) / (right.get("beat", 0) - begin))
     if right.get("is_start_state_available"):
         return right, right, t, "start_"
     return left, right, t, ""
@@ -136,16 +138,8 @@ def color(keys, beat, fallback=(0, 0, 0, 1), background=False, hud=False):
 FOCAL = 1125 * sqrt(3) / 2
 
 
-def cubic(values, i, t):
-    """Extrapolate the outer controls to keep a straight spline at constant speed."""
-    p, q = values[i : i + 2]
-    if len(values) == 2:
-        return mix(p, q, t), q - p
-    m = (q - values[i - 1]) / 2 if i else q - p
-    n = (values[i + 2] - p) / 2 if i + 2 < len(values) else q - p
-    a = 2 * (p - q) + m + n
-    b = 3 * (q - p) - 2 * m - n
-    return ((a * t + b) * t + m) * t + p, (3 * a * t + 2 * b) * t + m
+def project_world(p, depth):
+    return p / max(0.003, depth), depth
 
 
 class Geometry:
@@ -163,7 +157,7 @@ class Geometry:
             self.ratio = value(line["Shapes"], beat, "rate")
             self.begin = radians(value(line["Degrees"], beat, "begin_degree"))
             self.sweep = radians(value(line["Degrees"], beat, "end_degree")) - self.begin
-            self.step = radians(abs(value(line["Degrees"], beat, "delta_degree")) or 1)
+            self.step = radians(max(0.5, value(line["Degrees"], beat, "delta_degree")))
             self.left, self.right = 0, 1
             return
         self.left = value(line["Ranges"], beat, "left_range")
@@ -174,53 +168,87 @@ class Geometry:
         a, b, t, prefix = span(line["ControlPoints"], beat)
         src, dst = a.get(prefix + "points", a["points"]), b["points"]
         local = [mix(point(x), point(y), t) for x, y in zip(src, dst)]
-        self.depths = [
-            self.depth + mix(x.get("z", 0), y.get("z", 0), t) / 100 for x, y in zip(src, dst)
-        ]
+        local_z = [mix(x.get("z", 0), y.get("z", 0), t) for x, y in zip(src, dst)]
         if line.get("is_loop"):
             local.append(local[0])
-            self.depths.append(self.depths[0])
-        # Measure progress before the line transform so short notes scale with the line.
-        self.count = len(local) - 1
-        self.distances = [0]
-        for i in range(self.count):
-            self.distances.append(self.distances[-1] + abs(local[i + 1] - local[i]))
-        self.local_length = self.distances[-1]
+            local_z.append(local_z[0])
         self.points = [self.offset + anchor + (p - anchor) * rotation for p in local]
-        # Authored XY is already in screen space. Unproject it before interpolation,
-        # so differing Z values bend the curve without shifting its endpoints.
-        self.world = [p * d for p, d in zip(self.points, self.depths)]
+        self.depths = [self.depth + z / 100 for z in local_z]
         self.depth = sum(self.depths) / len(self.depths)
+        self.curve = JudgmentCurve(local, local_z, self.points, self.depths, focal)
+
+    def world_point(self, u):
+        if not self.circle:
+            return self.curve.point(u)
+        angle = self.begin + self.sweep * u
+        radial = complex(sin(angle) * self.ratio, cos(angle))
+        return (self.offset + self.radius * radial) * self.depth, self.depth
+
+    def line_samples(self):
+        if self.circle:
+            # Only whole angular steps are drawn, including on polygonal arcs.
+            arc = abs(self.sweep)
+            if not arc or self.depth < 0.003:
+                return
+            count = int(arc / self.step + 1e-7)
+            for i in range(count + 1):
+                yield project_world(*self.world_point(i * self.step / arc))
+        else:
+            left, right = sorted((max(0, min(1, self.left)), max(0, min(1, self.right))))
+            if right > left:
+                for sample in self.curve.samples(left, right):
+                    yield project_world(*sample)
+
+    def travel(self, u, height, depth):
+        if not height:
+            return 0j, 0
+        # The game samples the tangent one percent to each side of the contact.
+        a, za = self.world_point(u - 0.01)
+        b, zb = self.world_point(u + 0.01)
+        tangent = b - a
+        length = abs(tangent)
+        if length < 1e-8:
+            return 0j, 0
+        normal = 1j * tangent / length
+        # Rotate the travel normal around the local 3D tangent (Rodrigues).
+        tilt = (zb - za) * self.focal / length
+        distance = height * depth
+        into = distance * self.sine / sqrt(1 + tilt * tilt)
+        return normal * (distance * self.cosine + 1j * tilt * into), into / self.focal
+
+    def note_world(self, u, height):
+        p, z = self.world_point(u)
+        shift, dz = self.travel(u, height, z)
+        return p + shift, z + dz
+
+    def short_span(self, u):
+        if self.circle:
+            if not self.sweep or self.radius < 0:
+                return u, u, u
+            half = asin(min(1, 110 / max(0.001, self.radius))) / abs(self.sweep)
+        else:
+            half = 100 / max(1, self.curve.length)
+        left, right = max(0, min(1, u - half)), max(0, min(1, u + half))
+        # Circle markers sit halfway along the visible arc after endpoint clipping.
+        center = (left + right) / 2 if self.circle else u
+        return left, center, right
+
+    def short_note(self, u, height):
+        """Return the marker and the translated 16-point body of a tap or slide."""
+        left, center, right = self.short_span(u)
+        p, z = self.world_point(center)
+        # Both ends travel along the same normal, even on a sharply curved line.
+        shift, dz = self.travel(u, height, z)
+
+        def body():
+            for i in range(16):
+                q, depth = self.world_point(mix(left, right, i / 15))
+                yield project_world(q + shift, depth + dz)
+
+        return project_world(p + shift, z + dz), body()
 
     def project(self, u, height=0):
-        u = min(1, max(0, u))
-        if self.circle:
-            angle = self.begin + self.sweep * u
-            radial = complex(sin(angle) * self.ratio, cos(angle))
-            tangent = complex(cos(angle) * self.ratio, -sin(angle))
-            if self.sweep < 0:
-                tangent = -tangent
-            normal = 1j * tangent / (abs(tangent) or 1)
-            depth = self.depth
-            p = (self.offset + self.radius * radial) * depth
-            tilt = 0
-        else:
-            distance = u * self.local_length
-            i = min(bisect_right(self.distances, distance) - 1, self.count - 1)
-            t = (distance - self.distances[i]) / max(
-                0.000001, self.distances[i + 1] - self.distances[i]
-            )
-            p, tangent = cubic(self.world, i, t)
-            depth, dz = cubic(self.depths, i, t)
-            normal = 1j * tangent / (abs(tangent) or 1)
-            tilt = dz * self.focal / max(0.00001, abs(tangent))
-        if height:
-            # Rotate the travel normal around the local 3D tangent (Rodrigues).
-            d = height * depth
-            into = d * self.sine / sqrt(1 + tilt * tilt)
-            p += normal * (d * self.cosine + 1j * tilt * into)
-            depth += into / self.focal
-        return p / max(0.003, depth), depth
+        return project_world(*self.note_world(u, height))
 
     def position(self, u, height=0):
         return self.project(u, height)[0]

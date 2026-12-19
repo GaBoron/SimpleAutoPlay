@@ -2,7 +2,7 @@
 
 from bisect import bisect_right
 from itertools import pairwise
-from math import asin, ceil, sqrt
+from math import ceil, sqrt
 
 import numpy as np
 import skia
@@ -103,30 +103,7 @@ class Renderer:
         if straight:
             self.stroke(zip(geo.points, geo.depths), c, STROKE)
             return
-        if geo.left == geo.right:
-            return
-        if geo.circle:
-            # A 90 or 120 degree step turns a full arc into a square or triangle.
-            arc = abs(geo.sweep)
-            if not arc or geo.depth < 0.003:
-                return
-            step = max(geo.step, arc / 1440)
-            count = ceil(arc / step - 1e-7)
-            samples = (geo.project(min(1, i * step / arc)) for i in range(count + 1))
-        else:
-            count = 1 if geo.count == 1 and geo.depths[0] == geo.depths[1] else 16 * geo.count
-            samples = (geo.project(mix(geo.left, geo.right, i / count)) for i in range(count + 1))
-        self.stroke(samples, c, STROKE)
-
-    def short_body(self, geo, u, height, c):
-        # A short note is a 16-point section of the judgment curve, offset
-        # along its normals. Circle width is defined by the chord at radius R.
-        if geo.circle:
-            half = asin(min(1, 110 / max(0.001, abs(geo.radius)))) / max(0.001, abs(geo.sweep))
-        else:
-            half = 100 / max(1, geo.local_length)
-        a, b = max(0, u - half), min(1, u + half)
-        self.stroke((geo.project(mix(a, b, i / 15), height) for i in range(16)), c, STROKE)
+        self.stroke(geo.line_samples(), c, STROKE)
 
     def draw_note(self, note, geo, beat):
         # A collapsed arc has no short-note span. Its center marker must
@@ -153,9 +130,11 @@ class Renderer:
             self.stroke(points, c, STROKE)
         u = value(curve, start if note.long else beat, "position")
         height = (distance(start, note.spawn) - base) * scale
-        p, z = geo.project(u, height)
-        if not note.long:
-            self.short_body(geo, u, height, c)
+        if note.long:
+            p, z = geo.project(u, height)
+        else:
+            (p, z), samples = geo.short_note(u, height)
+            self.stroke(samples, c, STROKE)
         if z < 0.003:
             return
         if not note.slide:
@@ -191,8 +170,12 @@ class Renderer:
             if note.kind == "Drags" and hit not in (note.head, note.end):
                 continue
             u = value(note.raw["horizon_positions"], hit, "position")
-            pos = Geometry(chart.lines[note.line], hit, self.focal).position(u)
-            perfect(self.canvas, pos, seconds - when, hit + u, self.field_height / 1125)
+            geo = Geometry(chart.lines[note.line], hit, self.focal)
+            if not note.long and geo.circle:
+                _, u, _ = geo.short_span(u)
+            pos, depth = geo.project(u)
+            if depth >= 0.003:
+                perfect(self.canvas, pos, seconds - when, hit + u, self.field_height / 1125)
 
     def frame(self, seconds, duration):
         chart = self.chart
