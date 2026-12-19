@@ -11,7 +11,7 @@ from pathlib import Path
 
 from imageio_ffmpeg import get_ffmpeg_exe
 
-from motion import aspect_ratio
+from simple_autoplay.rendering.motion import aspect_ratio
 
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NVENC = [
@@ -106,7 +106,7 @@ class AccelerationError(RuntimeError):
 
 
 def segment(chart, config, path, first, stop, gpu, report, cancel):
-    from render import Renderer
+    from simple_autoplay.rendering.render import Renderer
 
     try:
         renderer = Renderer(chart, config.height, config.speed, config.hud, config.aspect, gpu=gpu)

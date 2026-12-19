@@ -2,7 +2,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from chart import DATA, Chart, Clock, Track
+from simple_autoplay.chart import Chart, Clock, Track
+from simple_autoplay.paths import DATA
 
 
 def synthetic_chart(*, drag=False):
@@ -68,7 +69,7 @@ class Chords(unittest.TestCase):
 )
 class Render(unittest.TestCase):
     def test_short_notes_follow_line_scale_at_equal_screen_lengths(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         chart = synthetic_chart()
         line = chart.lines[0]
@@ -93,7 +94,7 @@ class Render(unittest.TestCase):
                     )
 
     def test_text_fades_follow_song_seconds_across_tempo_changes_and_seeks(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         chart = synthetic_chart()
         chart.clock = Clock([{"a": 120, "t": 4}, {"a": 90, "t": 6}])
@@ -108,7 +109,7 @@ class Render(unittest.TestCase):
             }
         ]
         renderer = Renderer(chart, 360, hud=False)
-        with patch("render.text") as draw:
+        with patch("simple_autoplay.rendering.render.text") as draw:
             for seconds, expected in [
                 (0.75, 0),
                 (1.25, 0.5),
@@ -124,7 +125,7 @@ class Render(unittest.TestCase):
                     self.assertAlmostEqual(alpha, expected)
 
     def test_rapid_hits_resume_current_combo_scale_and_then_settle(self):
-        from scene import ComboAnimation
+        from simple_autoplay.rendering.scene import ComboAnimation
 
         animation = ComboAnimation([1, 1.08, 1.08, 1.16, 2])
         self.assertEqual(animation.scale(5, 2), 1)
@@ -135,18 +136,18 @@ class Render(unittest.TestCase):
         self.assertEqual(animation.scale(4, 1.6), 1)
 
     def test_drag_ticks_count_but_only_endpoints_flash(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         chart = synthetic_chart(drag=True)
         renderer = Renderer(chart, 360)
         self.assertEqual(chart.hits, [1, 1.5, 2])
-        with patch("render.perfect") as flash:
+        with patch("simple_autoplay.rendering.render.perfect") as flash:
             renderer.effects(2, len(chart.hits))
         self.assertEqual([call.args[2] for call in flash.call_args_list], [1, 0])
         self.assertNotEqual(flash.call_args_list[0].args[1], flash.call_args_list[1].args[1])
 
     def test_stationary_pulse_stays_on_contact_while_fragments_trail(self):
-        from scene import particles
+        from simple_autoplay.rendering.scene import particles
 
         canvas = Mock()
         trail = Mock(return_value=0j)
@@ -158,7 +159,7 @@ class Render(unittest.TestCase):
             self.assertTrue(any(0 < call.args[0] < age for call in trail.call_args_list))
 
     def test_seek_reconstructs_the_same_particles_and_combo(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         chart = synthetic_chart()
         renderer = Renderer(chart, 360)
@@ -170,7 +171,7 @@ class Render(unittest.TestCase):
         self.assertEqual(chart.score(len(chart.hits)), 1100000)
 
     def test_aspect_switch_preserves_hud_and_gl_state(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         chart = synthetic_chart()
         device = Renderer(chart, 360, aspect="4:3")
@@ -183,7 +184,7 @@ class Render(unittest.TestCase):
         self.assertTrue((device.frame(1, 8) == original).all())
 
     def test_animated_intensity_changes_bloom_before_judgment(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         renderer = Renderer(synthetic_chart(), 360, hud=False)
 
@@ -195,7 +196,7 @@ class Render(unittest.TestCase):
         self.assertGreater(decay, low)
 
     def test_collapsed_arc_hides_taps_until_the_arc_opens(self):
-        from render import Renderer
+        from simple_autoplay.rendering.render import Renderer
 
         chart = synthetic_chart()
         line = chart.lines[0]
@@ -217,7 +218,7 @@ class Render(unittest.TestCase):
     def test_bloom_spreads_energy_beyond_emissive_pixels(self):
         import numpy as np
 
-        from postfx import pipeline
+        from simple_autoplay.rendering.postfx import pipeline
 
         source = np.zeros((360, 640, 4), dtype=np.float16)
         source[:, 315:325, :3] = 8

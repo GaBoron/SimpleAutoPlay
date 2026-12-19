@@ -5,7 +5,7 @@ import threading
 import moderngl as gl
 import skia
 
-from scene import SCENE
+from .scene import SCENE
 
 VERTEX = """
 #version 330

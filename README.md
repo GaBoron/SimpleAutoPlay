@@ -14,16 +14,16 @@
 | `data/bundles/` | 与该构建对应的 UnityFS 资源包，包括配置、谱面、曲绘、音乐与预制体 |
 | `data/schema.pb` | 与谱面格式匹配的 Protobuf 描述符集 |
 
-提取器仅适配对应的游戏构建。以下命令会重建配置、谱面、音频、曲绘、界面和特效资源，运行前请备份自行修改过的派生文件。
+提取器仅适配对应的游戏构建。在项目根目录运行以下命令会重建配置、谱面、音频、曲绘、界面和特效资源，运行前请备份自行修改过的派生文件。
 
 ```powershell
-.\.venv\Scripts\python.exe extract.py
-.\.venv\Scripts\python.exe extract_scene.py
+.\.venv\Scripts\python.exe -m tools.extract
+.\.venv\Scripts\python.exe -m tools.extract_scene
 ```
 
 生成的文件位于 `data/Config_*.csv` 和 `data` 下的 `charts`、`music`、`covers`、`scene` 目录。请将游戏资源和个人导出文件保留在本地。
 
-已有曲库但缺少定数时，准备好对应版本的 `data/apk/` 后，运行 `.\.venv\Scripts\python.exe extract.py --constants-only`，仅提取游戏的 B15 定数表到 `data/Config_RksChartConstants.csv`。找不到匹配定数的谱面只显示原难度。
+已有曲库但缺少定数时，准备好对应版本的 `data/apk/` 后，运行 `.\.venv\Scripts\python.exe -m tools.extract --constants-only`，仅提取游戏的 B15 定数表到 `data/Config_RksChartConstants.csv`。找不到匹配定数的谱面只显示原难度。
 
 ## 选曲和导出
 
@@ -41,7 +41,7 @@
 
 ## 命令行
 
-在项目目录中用 PowerShell 运行。无参数时打开选曲窗口。
+在项目根目录中用 PowerShell 运行。无参数时打开选曲窗口。直接使用 Python 时，可将下方的 `.\SimpleAutoPlay.cmd` 换成 `.\.venv\Scripts\python.exe -m simple_autoplay`。
 
 ```powershell
 .\SimpleAutoPlay.cmd --list

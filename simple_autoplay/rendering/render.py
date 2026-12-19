@@ -7,9 +7,9 @@ from math import asin, ceil, sqrt
 import numpy as np
 import skia
 
-from motion import Geometry, aspect_ratio, color, mix, point, rgb, value
-from postfx import pipeline
-from scene import ComboAnimation, ink, overlay, paint, particles, perfect, text
+from .motion import Geometry, aspect_ratio, color, mix, point, rgb, value
+from .postfx import pipeline
+from .scene import ComboAnimation, ink, overlay, paint, particles, perfect, text
 
 ASPECTS = ("16:9", "16:10", "3:2", "4:3", "1:1")
 STROKE = 20

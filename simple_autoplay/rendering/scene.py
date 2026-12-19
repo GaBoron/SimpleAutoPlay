@@ -8,8 +8,9 @@ from math import cos, degrees, exp, floor, pi, sin, tan
 import numpy as np
 import skia
 
-from chart import DATA
-from motion import mix
+from simple_autoplay.paths import DATA
+
+from .motion import mix
 
 ASSETS = DATA / "scene"
 SCENE = json.loads((ASSETS / "scene.json").read_text(encoding="utf-8"))

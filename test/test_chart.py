@@ -1,8 +1,8 @@
 import unittest
 from math import isclose
 
-from chart import Clock, Scroll, make_note
-from motion import Geometry, color, value
+from simple_autoplay.chart import Clock, Scroll, make_note
+from simple_autoplay.rendering.motion import Geometry, color, value
 
 
 class Timing(unittest.TestCase):

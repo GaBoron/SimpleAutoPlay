@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
 )
 
-from chart import DATA
+from simple_autoplay.paths import DATA
 
 ART = DATA / "scene"
 INK = "#2d3044"

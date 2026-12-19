@@ -25,8 +25,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chart import ROOT, Chart, library
-from interface import (
+from simple_autoplay.chart import Chart, library
+from simple_autoplay.export.video import RATE, audio, encode
+from simple_autoplay.paths import RENDERS
+from simple_autoplay.rendering.motion import aspect_ratio
+from simple_autoplay.rendering.render import ASPECTS, Renderer
+
+from .interface import (
     CENTER,
     DIM,
     HAND,
@@ -42,10 +47,7 @@ from interface import (
     painter,
     style,
 )
-from motion import aspect_ratio
-from render import ASPECTS, Renderer
-from selection import CopySongButton, Gallery, Picker
-from video import RATE, audio, encode
+from .selection import CopySongButton, Gallery, Picker
 
 
 def stamp(seconds):
@@ -349,12 +351,11 @@ class Preview(QWidget):
         except ValueError as error:
             QMessageBox.warning(self, "导出设置", str(error))
             return
-        folder = ROOT / "renders"
-        folder.mkdir(exist_ok=True)
+        RENDERS.mkdir(exist_ok=True)
         path, _ = QFileDialog.getSaveFileName(
             self,
             "导出视频",
-            str(folder / (track.id + ".mp4")),
+            str(RENDERS / (track.id + ".mp4")),
             "MP4 (*.mp4)",
             options=QFileDialog.Option.DontConfirmOverwrite,
         )

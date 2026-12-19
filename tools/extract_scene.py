@@ -5,7 +5,7 @@ import struct
 
 import UnityPy
 
-from chart import DATA
+from simple_autoplay.paths import DATA
 
 OUT = DATA / "scene"
 

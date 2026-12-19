@@ -8,8 +8,7 @@ from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-DATA = ROOT / "data"
+from .paths import DATA
 
 
 def rows(name):

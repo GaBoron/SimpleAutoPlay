@@ -2,8 +2,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from chart import chart_constants, library
-from selection import group_tracks, song_info
+from simple_autoplay.chart import chart_constants, library
+from simple_autoplay.ui.selection import group_tracks, song_info
 
 
 class Library(unittest.TestCase):
@@ -27,7 +27,12 @@ class Library(unittest.TestCase):
                 },
             ],
             "Chart": [
-                {"ChartPath": "Beta_CL", "HardNumber": "9+", "HardIndex": "2", "Charter": "Mapper\xa0A"},
+                {
+                    "ChartPath": "Beta_CL",
+                    "HardNumber": "9+",
+                    "HardIndex": "2",
+                    "Charter": "Mapper\xa0A",
+                },
                 {"ChartPath": "Beta_SP", "HardNumber": "1", "HardIndex": "0", "Charter": "Other"},
             ],
             "RksChartConstants": [
@@ -40,7 +45,7 @@ class Library(unittest.TestCase):
             for name in ("Early_SP", "Alpha_SP", "Beta_CL", "Beta_SP", "Extra_CL")
         ]
         with (
-            patch("chart.rows", side_effect=tables.__getitem__),
+            patch("simple_autoplay.chart.rows", side_effect=tables.__getitem__),
             patch.object(Path, "glob", lambda path, pattern: charts if pattern == "*.json" else []),
         ):
             return library()
@@ -68,9 +73,9 @@ class Library(unittest.TestCase):
         )
 
     def test_missing_or_mismatched_constants_do_not_invent_ratings(self):
-        with patch("chart.rows", side_effect=FileNotFoundError):
+        with patch("simple_autoplay.chart.rows", side_effect=FileNotFoundError):
             self.assertEqual(chart_constants(), {})
-        with patch("chart.chart_constants", return_value={("Beta_CL", "9"): 9.3}):
+        with patch("simple_autoplay.chart.chart_constants", return_value={("Beta_CL", "9"): 9.3}):
             tracks = self.sample_tracks()
         self.assertEqual(tracks["Beta_CL"].difficulty_label, "CL 9+")
         self.assertEqual(

@@ -13,12 +13,12 @@ from google.protobuf import (
     message_factory,
 )
 
-ROOT = Path(__file__).resolve().parent / "data"
+from simple_autoplay.paths import DATA
 
 
 def export_constants():
     """Resolve the B15 table through Unity's resource index, independent of the asset filename."""
-    index = ROOT / "apk/assets/bin/Data/globalgamemanagers"
+    index = DATA / "apk/assets/bin/Data/globalgamemanagers"
     if not index.is_file():
         return False
     env = UnityPy.load(str(index))
@@ -32,13 +32,13 @@ def export_constants():
             table = resource.deref().read().m_Script
         except FileNotFoundError:
             return False
-        (ROOT / "Config_RksChartConstants.csv").write_text(table, encoding="utf-8", newline="")
+        (DATA / "Config_RksChartConstants.csv").write_text(table, encoding="utf-8", newline="")
         return True
     return False
 
 
 def chart_reader():
-    schema = descriptor_pb2.FileDescriptorSet.FromString((ROOT / "schema.pb").read_bytes())
+    schema = descriptor_pb2.FileDescriptorSet.FromString((DATA / "schema.pb").read_bytes())
     pool = descriptor_pool.DescriptorPool()
     for definition in schema.file:
         pool.Add(definition)
@@ -50,7 +50,7 @@ def export(bundle, reader):
     for obj in env.objects:
         if obj.type.name == "MonoBehaviour":
             tree = obj.read_typetree()
-            path = ROOT / "charts" / (Path(tree["m_Name"]).name + ".json")
+            path = DATA / "charts" / (Path(tree["m_Name"]).name + ".json")
             blob = bytes(tree["bytes"])
             if tree["compressFlag"]:
                 blob = brotli.decompress(blob)
@@ -62,18 +62,20 @@ def export(bundle, reader):
         elif obj.type.name == "AudioClip":
             clip = obj.read()
             for name, data in clip.samples.items():
-                (ROOT / "music" / Path(name).name).write_bytes(data)
+                (DATA / "music" / Path(name).name).write_bytes(data)
         elif obj.type.name == "Texture2D":
             texture = obj.read()
-            path = ROOT / "covers" / (Path(texture.m_Name).name + ".png")
+            path = DATA / "covers" / (Path(texture.m_Name).name + ".png")
             texture.image.save(path, compress_level=1)
         elif obj.type.name == "TextAsset":
             asset = obj.read()
-            (ROOT / (Path(asset.m_Name).name + ".csv")).write_text(asset.m_Script, encoding="utf-8")
+            (DATA / (Path(asset.m_Name).name + ".csv")).write_text(asset.m_Script, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="提取本地 Simple 游戏资源")
+    parser = argparse.ArgumentParser(
+        prog="python -m tools.extract", description="提取本地 Simple 游戏资源"
+    )
     parser.add_argument("--constants-only", action="store_true", help="仅提取 B15 谱面定数表")
     args = parser.parse_args()
     exported = export_constants()
@@ -84,9 +86,9 @@ if __name__ == "__main__":
     if args.constants_only:
         raise SystemExit(0 if exported else 1)
     for directory in ("charts", "music", "covers"):
-        (ROOT / directory).mkdir(exist_ok=True)
+        (DATA / directory).mkdir(exist_ok=True)
     reader = chart_reader()
     for pattern in ("config", "*chart", "*music", "*image"):
-        for bundle in sorted((ROOT / "bundles").glob(pattern + ".bundle")):
+        for bundle in sorted((DATA / "bundles").glob(pattern + ".bundle")):
             print(bundle.stem, flush=True)
             export(bundle, reader)

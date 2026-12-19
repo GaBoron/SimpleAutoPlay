@@ -9,8 +9,9 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from imageio_ffmpeg import get_ffmpeg_exe
 
-from chart import DATA, ROOT
-from encoding import HIDDEN, Settings, mux, render_video
+from simple_autoplay.paths import DATA, RENDERS
+
+from .encoding import HIDDEN, Settings, mux, render_video
 
 RATE = 48000
 
@@ -89,7 +90,7 @@ def encode(
     acceleration="auto",
     status=None,
 ):
-    destination = Path(destination or ROOT / "renders" / (chart.track.id + ".mp4")).resolve()
+    destination = Path(destination or RENDERS / (chart.track.id + ".mp4")).resolve()
     if destination.suffix.lower() != ".mp4":
         raise ValueError("输出文件须为 MP4")
     if destination.exists():

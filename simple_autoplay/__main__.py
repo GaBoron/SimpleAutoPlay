@@ -3,7 +3,8 @@
 import argparse
 import sys
 
-from chart import DATA, Chart, library
+from .chart import Chart, library
+from .paths import DATA
 
 
 def require_data(*, scene=True):
@@ -27,11 +28,13 @@ def require_data(*, scene=True):
 def main():
     if len(sys.argv) == 1:
         require_data()
-        from desktop import launch
+        from .ui.desktop import launch
 
         launch()
         return
-    parser = argparse.ArgumentParser(description="Simple 谱面 Auto Play 视频")
+    parser = argparse.ArgumentParser(
+        prog="SimpleAutoPlay.cmd", description="Simple 谱面 Auto Play 视频"
+    )
     parser.add_argument("chart", nargs="?", help="谱面 ID，例如 Ember_CL")
     parser.add_argument("--list", action="store_true", help="列出所有谱面")
     parser.add_argument("-o", "--output", help="输出 MP4 路径")
@@ -66,7 +69,7 @@ def main():
         return
     if args.chart not in tracks:
         parser.error("找不到谱面，请使用 --list 查看可选 ID")
-    from video import encode
+    from .export.video import encode
 
     try:
         path = encode(

@@ -24,8 +24,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chart import DATA, ROOT, rows
-from interface import (
+from simple_autoplay.chart import rows
+from simple_autoplay.paths import DATA, RENDERS
+
+from .interface import (
     CENTER,
     DIM,
     HAND,
@@ -482,12 +484,11 @@ class Picker(QWidget):
 
     def export_cover(self):
         track = self.track
-        folder = ROOT / "renders"
-        folder.mkdir(exist_ok=True)
+        RENDERS.mkdir(exist_ok=True)
         filename, _ = QFileDialog.getSaveFileName(
             self,
             "导出原尺寸曲绘",
-            str(folder / (track.song + ".png")),
+            str(RENDERS / (track.song + ".png")),
             "PNG (*.png)",
             options=QFileDialog.Option.DontConfirmOverwrite,
         )
