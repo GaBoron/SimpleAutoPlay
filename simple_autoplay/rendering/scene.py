@@ -84,6 +84,30 @@ def text(canvas, s, x, y, size, c, align=2, bold=False, scale=1):
     return w
 
 
+@lru_cache(maxsize=128)
+def chart_text_lines(content, size, x):
+    """Reserve the play canvas margins on both sides of the text anchor."""
+    available = max(240, 2000 - 160 - 2 * abs(x))
+    lines = []
+    for paragraph in content.split("\n"):
+        remaining = paragraph.rstrip("\r")
+        while sum(w for _, _, w in runs(remaining, size, False)) > available:
+            low, high = 1, len(remaining)
+            while high - low > 1:
+                mid = (low + high) // 2
+                if sum(w for _, _, w in runs(remaining[:mid], size, False)) <= available:
+                    low = mid
+                else:
+                    high = mid
+            # Prefer word boundaries for Latin text. CJK can break between glyphs.
+            space = remaining.rfind(" ", 1, low + 1)
+            split = space if space > 0 and remaining[:low].isascii() else low
+            lines.append(remaining[:split])
+            remaining = remaining[split:].lstrip()
+        lines.append(remaining)
+    return tuple(lines)
+
+
 class ComboAnimation:
     """Restart the scale tween at its current value, even after a random seek."""
 
@@ -122,7 +146,8 @@ def overlay(canvas, chart, combo, scale, progress, fg, field_height=1125):
     label("MusicNameText", chart.track.title)
     label("ComposerNameText", chart.track.artist)
     label("ScoreText", f"{chart.score(combo):07d}")
-    w = label("AccText", "100.00%" if combo else "0.00%")
+    # With no judgments yet the game reports full accuracy.
+    w = label("AccText", "100.00%")
     acc = LAYOUT["AccText"]
     text(canvas, "ACC", 1920 + acc["x"] - w - 12, acc["y"] - 3, 20, fg, 4)
     label("ComboTitle", "Autoplay")
@@ -131,9 +156,10 @@ def overlay(canvas, chart, combo, scale, progress, fg, field_height=1125):
         box = LAYOUT["ProgressSlide" + side]
         width, h = box["w"], box["h"]
         x, y = 960 + box["x"] - width / 2, box["y"] - h / 2
-        fill = (255, 235, 132, 0.88) if combo else (255, 255, 255, 0.8)
+        # Autoplay enters the All Perfect state before the first hit.
+        fill = (255, 0.92 * 255, 0.47 * 255, 0.7)
         for fraction, tint in (
-            (1, (255, 255, 255, 0.35)),
+            (1, (255, 255, 255, 42 / 255)),
             (min(1, max(0, progress * 2 - i)), fill),
         ):
             if fraction:

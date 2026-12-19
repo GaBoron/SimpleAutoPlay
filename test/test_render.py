@@ -135,6 +135,37 @@ class Render(unittest.TestCase):
         self.assertLess(animation.scale(4, 1.36), 1.1)
         self.assertEqual(animation.scale(4, 1.6), 1)
 
+    def test_multiline_chart_text_is_independent_of_world_grading_and_hud(self):
+        from simple_autoplay.rendering.render import Renderer
+        from simple_autoplay.rendering.scene import chart_text_lines, runs
+
+        chart = synthetic_chart()
+        chart.global_control["post_process_parameters"] = [{"brightness": -100}]
+        chart.texts = [
+            {"end_beat": 3, "text_content": "Test\nTest", "text_color": "FF0000", "text_scale": 2}
+        ]
+        renderer = Renderer(chart, 360, hud=False)
+        frame = renderer.frame(1, 8)
+        self.assertTrue(frame[:180, :, 2].any())
+        self.assertTrue(frame[180:, :, 2].any())
+        self.assertFalse(frame[:, :, :2].any())
+        self.assertFalse(renderer.frame(4, 8)[:, :, :3].any())
+        lines = chart_text_lines("判定线" * 15, 36, 520)
+        self.assertGreater(len(lines), 1)
+        self.assertEqual("".join(lines), "判定线" * 15)
+        for line in lines:
+            self.assertLessEqual(sum(w for _, _, w in runs(line, 36, False)), 800)
+
+    def test_autoplay_starts_at_full_accuracy_before_the_first_note(self):
+        from simple_autoplay.rendering.render import Renderer
+
+        renderer = Renderer(synthetic_chart(), 360)
+        with patch("simple_autoplay.rendering.scene.text", return_value=80) as label:
+            renderer.frame(0, 8)
+        labels = [call.args[1] for call in label.call_args_list]
+        self.assertIn("0000000", labels)
+        self.assertIn("100.00%", labels)
+
     def test_drag_ticks_count_but_only_endpoints_flash(self):
         from simple_autoplay.rendering.render import Renderer
 

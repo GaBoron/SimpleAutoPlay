@@ -14,6 +14,7 @@ from .scene import (
     HIT_LIFE,
     HOLD_TAIL,
     ComboAnimation,
+    chart_text_lines,
     ink,
     overlay,
     paint,
@@ -183,6 +184,30 @@ class Renderer:
             if age < HIT_LIFE and depth >= 0.003:
                 perfect(self.canvas, pos, age, hit + u, self.field_height / 1125)
 
+    def draw_text(self, item, seconds):
+        # OutputTextRenderJob compares these *_beat fields to song time in seconds.
+        age = seconds - item.get("start_beat", 0)
+        left = item["end_beat"] - seconds
+        if min(age, left) < 0:
+            return
+        fade_in, fade_out = item.get("in_beat", 0), item.get("out_beat", 0)
+        opacity = age / fade_in if age < fade_in else 1
+        if left < fade_out:
+            opacity = left / fade_out
+        pos = point(item.get("text_position", {}))
+        size = 36 * item.get("text_scale", 1)
+        if size <= 0:
+            return
+        lines = chart_text_lines(item["text_content"], size, pos.real)
+        tint = (*rgb(item.get("text_color", "")), opacity)
+        self.ui.save()
+        self.ui.translate(pos.real, pos.imag)
+        self.ui.rotate(item.get("text_rotation", 0))
+        for i, line in enumerate(lines):
+            y = ((len(lines) - 1) / 2 - i) * size * 1.2
+            text(self.ui, line, 0, y, size, tint)
+        self.ui.restore()
+
     def frame(self, seconds, duration):
         chart = self.chart
         beat = chart.clock.beat(seconds)
@@ -241,34 +266,12 @@ class Renderer:
             self.canvas.drawCircle(
                 p.real, p.imag, 19.5 / z, paint((0 if multi else 166, 166, 166, alpha))
             )
-        for item in chart.texts:
-            # OutputTextRenderJob compares these *_beat fields to song time in seconds.
-            age = seconds - item.get("start_beat", 0)
-            left = item["end_beat"] - seconds
-            if min(age, left) >= 0:
-                fade_in = item.get("in_beat", 0)
-                fade_out = item.get("out_beat", 0)
-                opacity = min(
-                    age / fade_in if fade_in > 0 else 1,
-                    left / fade_out if fade_out > 0 else 1,
-                    1,
-                )
-                pos = point(item.get("text_position", {}))
-                self.canvas.save()
-                self.canvas.translate(pos.real, pos.imag)
-                self.canvas.rotate(item.get("text_rotation", 0))
-                text(
-                    self.canvas,
-                    item["text_content"],
-                    0,
-                    0,
-                    26 * item.get("text_scale", 1),
-                    (*rgb(item.get("text_color", "")), opacity),
-                )
-                self.canvas.restore()
         (self.gpu or pipeline(self.width, self.height)).process(
             self.hdr, (1 + brightness, 1 + saturation, 1 + contrast), self.pixels
         )
+        # TextCanvas is a screen overlay independent of PlayingCanvas and HDR.
+        for item in chart.texts:
+            self.draw_text(item, seconds)
         if self.hud:
             overlay(
                 self.ui,
