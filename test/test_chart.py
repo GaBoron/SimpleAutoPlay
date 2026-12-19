@@ -2,6 +2,7 @@ import unittest
 from math import isclose
 
 from simple_autoplay.chart import Clock, Scroll, make_note
+from simple_autoplay.rendering.long_notes import long_samples, note_position
 from simple_autoplay.rendering.motion import Geometry, color, value
 
 
@@ -33,6 +34,66 @@ class Timing(unittest.TestCase):
         self.assertEqual(make_note("Drags", 0, raw, None).triggers, (10, 12, 14))
         raw.pop("trigger_beats")
         self.assertEqual(make_note("Holds", 0, raw, None).triggers, (10, 14))
+
+    def test_near_duplicate_release_keeps_exact_endpoint(self):
+        raw = {
+            "can_trigger": True,
+            "horizon_positions": [{"beat": 416}, {"beat": 419.00003}],
+            "trigger_beats": [{"beat": t} for t in (416.00001, 418, 418.00002, 418.001, 419)],
+        }
+        self.assertEqual(make_note("Drags", 0, raw, None).triggers, (416, 418, 418.001, 419.00003))
+
+
+class LongNotes(unittest.TestCase):
+    def setUp(self):
+        self.geo = Geometry(
+            {
+                "Offsets": [{}],
+                "Rotations": [{}],
+                "Scales": [{"sscale": 1}],
+                "Ranges": [{"right_range": 1}],
+                "ControlPoints": [{"points": [{}, {"x": 100}]}],
+            },
+            0,
+        )
+        self.scroll = Scroll({"parameters": [{"a": 1, "t": 10}]})
+
+    def note(self, *keys):
+        return make_note("Holds", 0, {"horizon_positions": keys}, self.scroll)
+
+    def body(self, note, beat):
+        return [p for p, _ in long_samples(note, self.geo, beat, 100, beat)]
+
+    def test_legacy_slide_moves_its_head_across_the_line(self):
+        note = self.note({"beat": 1}, {"beat": 3, "position": 1})
+        self.assertEqual(self.body(note, 0), [100j, 100 + 300j])
+        self.assertEqual(self.body(note, 2), [50, 100 + 100j])
+        self.assertEqual(note_position(note, 2), 0.5)
+        self.assertEqual(note_position(note, 3), 1)
+
+    def test_legacy_path_bends_between_world_controls_then_consumes_them(self):
+        note = self.note({"beat": 1}, {"beat": 2, "position": 1}, {"beat": 3})
+        points = self.body(note, 0)
+        self.assertEqual(len(points), 64)
+        self.assertAlmostEqual(points[16], 56.25 + 143.75j)
+        self.assertEqual(points[32], 100 + 200j)
+        self.assertEqual(points[-1], 300j)
+        self.assertEqual(self.body(note, 2), [100, 100j])
+
+    def test_eased_path_retains_linear_intervals_and_instant_turns(self):
+        note = self.note(
+            {"beat": 1},
+            {"beat": 2, "position": 1, "lerp_type": 5},
+            {"beat": 2, "position": 0.25},
+            {"beat": 3, "position": 0.75},
+        )
+        points = self.body(note, 1.5)
+        self.assertEqual(points[0], 25)
+        self.assertEqual(points[16:18], [100 + 50j, 25 + 50j])
+        self.assertEqual(points[-1], 75 + 150j)
+        self.assertEqual(self.body(note, 2)[0], 25)
+        self.assertEqual(note_position(note, 2.5), 0.5)
+        self.assertEqual(self.body(note, 2.5)[0], 50)
 
 
 class Motion(unittest.TestCase):

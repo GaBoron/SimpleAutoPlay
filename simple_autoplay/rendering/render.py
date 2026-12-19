@@ -2,12 +2,13 @@
 
 from bisect import bisect_right
 from itertools import pairwise
-from math import ceil, sqrt
+from math import sqrt
 
 import numpy as np
 import skia
 
-from .motion import Geometry, aspect_ratio, color, mix, point, rgb, value
+from .long_notes import long_samples, note_position
+from .motion import Geometry, aspect_ratio, color, point, rgb, value
 from .postfx import pipeline
 from .scene import ComboAnimation, ink, overlay, paint, particles, perfect, text
 
@@ -113,22 +114,13 @@ class Renderer:
         c = color(note.raw.get("colors"), beat)
         if not c[3]:
             return
-        curve = note.raw["horizon_positions"]
         distance = note.scroll.distance
         base = distance(beat, note.spawn)
         scale = self.speed * 100
         start = max(beat, note.head)
         if note.long and note.end > start:
-            count = max(4, min(100, ceil((note.end - start) * 24)))
-            samples = [mix(start, note.end, i / count) for i in range(count + 1)]
-            # Retain sharp direction changes even at fractional subdivision beats.
-            samples.extend(k["beat"] for k in curve if start < k.get("beat", 0) < note.end)
-            points = []
-            for t in sorted(samples):
-                u = value(curve, t, "position")
-                points.append(geo.project(u, (distance(t, note.spawn) - base) * scale))
-            self.stroke(points, c, STROKE)
-        u = value(curve, start if note.long else beat, "position")
+            self.stroke(long_samples(note, geo, beat, scale, base), c, STROKE)
+        u = note_position(note, beat)
         height = (distance(start, note.spawn) - base) * scale
         if note.long:
             p, z = geo.project(u, height)
@@ -143,8 +135,7 @@ class Renderer:
 
     def holding_effect(self, note, geo, beat, seconds):
         start = self.chart.clock.seconds(note.head)
-        curve = note.raw["horizon_positions"]
-        u = value(curve, beat, "position")
+        u = note_position(note, beat)
         pos, z = geo.project(u)
         if z < 0.003:
             return
@@ -152,13 +143,13 @@ class Renderer:
         def trail(birth):
             event_beat = self.chart.clock.beat(start + birth)
             origin = Geometry(self.chart.lines[note.line], event_beat, self.focal)
-            return origin.position(value(curve, event_beat, "position"))
+            return origin.position(note_position(note, event_beat))
 
         particles(
             self.canvas,
             pos,
             seconds - start,
-            note.head + value(curve, note.head, "position"),
+            note.head + note_position(note, note.head),
             self.field_height / 1125,
             trail,
         )
@@ -169,7 +160,7 @@ class Renderer:
             # Interior drag ticks score without starting another blue hit ring.
             if note.kind == "Drags" and hit not in (note.head, note.end):
                 continue
-            u = value(note.raw["horizon_positions"], hit, "position")
+            u = note_position(note, hit)
             geo = Geometry(chart.lines[note.line], hit, self.focal)
             if not note.long and geo.circle:
                 _, u, _ = geo.short_span(u)

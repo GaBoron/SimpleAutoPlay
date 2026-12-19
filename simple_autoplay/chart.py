@@ -196,9 +196,15 @@ def make_note(kind, line, data, scroll):
         head = end = data.get("end_beat", 0)
     triggers = ()
     if data.get("can_trigger"):
-        beats = {head, end}
-        beats.update(x.get("beat", 0) for x in data.get("trigger_beats", []))
-        triggers = tuple(sorted(t for t in beats if head <= t <= end))
+        # A serialized tick can differ from the matching hit by a few float
+        # units. Merge within this note only and retain the actual release.
+        beats = [head]
+        for t in sorted(x.get("beat", 0) for x in data.get("trigger_beats", [])):
+            if t - beats[-1] > 0.0001 and end - t > 0.0001:
+                beats.append(t)
+        if end - head > 0.0001:
+            beats.append(end)
+        triggers = tuple(beats)
     return Note(kind, line, data, scroll, data.get("start_beat", 0), head, end, triggers)
 
 
