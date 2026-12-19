@@ -4,6 +4,7 @@ import csv
 import json
 from bisect import bisect_right
 from collections import Counter
+from ctypes import c_float
 from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
@@ -174,8 +175,8 @@ class Note:
 
     @property
     def chord_key(self):
-        # The game truncates beat * 1000, grouping slightly offset subdivisions.
-        return int(self.head * 1000)
+        # Both the protobuf field and the product are single precision.
+        return int(c_float(c_float(self.head).value * 1000).value)
 
     @property
     def long(self):
@@ -236,7 +237,11 @@ class Chart:
                         self.events.append((self.clock.seconds(beat), note, beat))
         self.events.sort(key=lambda event: event[0])
         self.hits = [item[0] for item in self.events]
-        self.chords = Counter(n.chord_key for n in self.notes if n.triggers and not n.slide)
+        # The visual grouping pass includes decorative tap and hold heads.
+        # Only the separate judgment list is filtered by can_trigger.
+        self.chords = Counter(
+            n.chord_key for n in self.notes if not n.slide and n.line < self.flip_start
+        )
         # One-second bins keep random access cheap when seeking or rendering clips.
         self.bins = {}
         for note in self.notes:

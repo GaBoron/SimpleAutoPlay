@@ -6,7 +6,7 @@ from simple_autoplay.chart import Chart, Clock, Track
 from simple_autoplay.paths import DATA
 
 
-def synthetic_chart(*, drag=False):
+def synthetic_chart(*, drag=False, decoration=False):
     track = Track("demo", "Demo", "Composer", "Normal", "", Path("demo.wav"), None)
 
     def tap(beat, pos):
@@ -32,6 +32,8 @@ def synthetic_chart(*, drag=False):
         "Taps": [tap(3, 0.25), tap(3.0001, 0.75), tap(5, 0.5)],
         "Slides": [tap(5, 0.8)],
     }
+    if decoration:
+        line["Taps"][1]["can_trigger"] = False
     if drag:
         line["Taps"] = line["Slides"] = []
         line["Drags"] = [
@@ -58,6 +60,11 @@ def synthetic_chart(*, drag=False):
 
 
 class Chords(unittest.TestCase):
+    def test_decorative_tap_changes_marker_without_adding_a_judgment(self):
+        chart = synthetic_chart(decoration=True)
+        self.assertEqual(chart.chords[3000], 2)
+        self.assertEqual(chart.hits, [3, 5, 5])
+
     def test_group_nearby_taps_and_exclude_slides(self):
         chart = synthetic_chart()
         self.assertEqual(chart.chords[3000], 2)
