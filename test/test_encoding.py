@@ -1,12 +1,57 @@
 import unittest
 from unittest.mock import Mock, patch
 
+import numpy as np
+
+from simple_autoplay.chart import make_note
 from simple_autoplay.export.encoding import (
     AccelerationError,
     Settings,
     render_video,
     worker_count,
 )
+from simple_autoplay.export.video import audio, hit_sounds
+
+
+class HitSounds(unittest.TestCase):
+    def test_stacked_sound_preserves_dynamics_and_muting_returns_raw_music(self):
+        music = np.array([[8000, -8000], [4000, -4000]], dtype="<i2")
+        tap = make_note("Taps", 0, {"end_beat": 1, "horizon_positions": [{}]}, None)
+        chart = Mock(chords={1000: 3}, events=[(0, tap, 1)] * 3)
+        chart.track.music.exists.return_value = True
+        with patch("simple_autoplay.export.video.pcm", return_value=music):
+            self.assertIs(audio(chart, None, 0), music)
+            mixed = audio(chart, None, 2)
+        self.assertGreater(mixed[0, 0], 32000)
+        self.assertLess(mixed[0, 0], 32767)
+        self.assertAlmostEqual(mixed[0, 0], 2 * int(mixed[1, 0]), delta=1)
+        self.assertTrue(np.array_equal(mixed[:, 0], -mixed[:, 1]))
+
+    def test_fast_taps_and_chords_retrigger_while_slides_have_a_short_cooldown(self):
+        tap = make_note("Taps", 0, {"end_beat": 1, "horizon_positions": [{}]}, None)
+        slide = make_note("Slides", 0, {"end_beat": 1, "horizon_positions": [{}]}, None)
+        chart = Mock(
+            chords={1000: 2},
+            events=[
+                (1, tap, 1),
+                (1, tap, 1),
+                (1, slide, 1),
+                (1.005, slide, 1),
+                (1.01, slide, 1),
+                (1.03, tap, 1),
+            ],
+        )
+        self.assertEqual(
+            list(hit_sounds(chart)),
+            [(48000, 0, 2 / 3), (48000, 0, 1), (48000, 1, 0.8), (48480, 1, 0.8), (49440, 0, 1)],
+        )
+
+    def test_drag_ticks_sound_independently_of_hold_and_release_flashes(self):
+        positions = [{"beat": t} for t in (0, 1, 2)]
+        for kind, expected in (("Drags", [0, 48000]), ("Holds", [0])):
+            note = make_note(kind, 0, {"horizon_positions": positions}, None)
+            chart = Mock(events=[(t, note, t) for t in (0, 1, 2)])
+            self.assertEqual([index for index, _, _ in hit_sounds(chart)], expected)
 
 
 class Export(unittest.TestCase):

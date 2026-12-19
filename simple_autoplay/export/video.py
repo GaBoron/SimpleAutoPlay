@@ -23,6 +23,27 @@ def pcm(path):
         return np.frombuffer(src.readframes(src.getnframes()), "<i2").reshape(-1, 2)
 
 
+def hit_sounds(chart):
+    """Return sample offsets, sound bank indices and relative playback gains."""
+    last_tap = last_slide = -RATE
+    for seconds, note, beat in chart.events:
+        index = round(seconds * RATE)
+        if note.kind == "Drags":
+            # Drag feedback has its own queue. Interior ticks play sound
+            # without a flash. The release flashes without playing sound.
+            if beat != note.end or beat == note.head:
+                yield index, 1, 1 / 1.25
+        elif note.slide:
+            if index - last_slide > round(0.005 * RATE):
+                last_slide = index
+                yield index, 1, 1 / 1.25
+        elif beat == note.head:
+            # A close simultaneous tap changes gain, not the retrigger time.
+            accent = index - last_tap < round(0.07 * RATE) and chart.chords[note.chord_key] > 1
+            last_tap = index
+            yield index, 0, 1 if accent else 1 / 1.5
+
+
 def audio(chart, music, volume):
     if music:
         output = subprocess.check_output(
@@ -58,18 +79,18 @@ def audio(chart, music, volume):
         for s in ("TapAndHold", "SlideAndDrag")
     ]
     mixed = samples.astype(np.float32) * 0.5
-    last = [-RATE, -RATE]
-    for seconds, note, beat in chart.events:
-        if note.long and beat != note.triggers[0]:
+    for index, bank, gain in hit_sounds(chart):
+        if not 0 <= index < len(samples):
             continue
-        index = round(seconds * RATE)
-        if index - last[note.slide] < round(0.07 * RATE) or not 0 <= index < len(samples):
-            continue
-        last[note.slide] = index
-        effect = sounds[note.slide]
+        effect = sounds[bank]
         chunk = mixed[index : index + len(effect)]
-        chunk += effect[: len(chunk)]
-    return np.clip(mixed, -32768, 32767).astype("<i2")
+        chunk += effect[: len(chunk)] * gain
+    # Stacked hits can exceed 16-bit range. Keep the music/effect balance
+    # and use the same gain for a full export and any excerpt from it.
+    peak = max(float(mixed.max(initial=0)), -float(mixed.min(initial=0)))
+    if peak > 32767:
+        mixed *= 32766 / peak
+    return mixed.astype("<i2")
 
 
 def encode(
