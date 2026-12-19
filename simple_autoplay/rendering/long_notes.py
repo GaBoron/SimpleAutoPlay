@@ -23,8 +23,14 @@ def note_position(note, beat):
     if not note.long:
         return value(keys, beat, "position")
     index = bisect_right(keys, beat, key=_beat)
-    if not index or index == len(keys):
-        return keys[index - 1 if index else 0].get("position", 0)
+    if not index:
+        # InExpo and InElastic have nonzero initial values. The incoming
+        # marker must use the same sample as the first vertex of the body.
+        if len(keys) > 1 and _beat(keys[1]) > _beat(keys[0]):
+            return _position(keys[0], keys[1], 0)
+        return keys[0].get("position", 0)
+    if index == len(keys):
+        return keys[-1].get("position", 0)
     left, right = keys[index - 1], keys[index]
     return _position(left, right, (beat - _beat(left)) / (_beat(right) - _beat(left)))
 

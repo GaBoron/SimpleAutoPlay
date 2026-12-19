@@ -105,6 +105,11 @@ class LongNotes(unittest.TestCase):
         self.assertEqual(note_position(note, 2.5), 0.5)
         self.assertEqual(self.body(note, 2.5)[0], 50)
 
+    def test_incoming_exponential_hold_uses_the_same_head_as_its_body(self):
+        note = self.note({"beat": 1}, {"beat": 3, "position": 1, "lerp_type": 17})
+        self.assertEqual(note_position(note, 0), note_position(note, 1))
+        self.assertEqual(self.body(note, 0)[0], self.geo.position(note_position(note, 0), 100))
+
 
 class Motion(unittest.TestCase):
     def test_camera_clips_strokes_before_perspective_divide(self):
