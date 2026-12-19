@@ -3,7 +3,7 @@ from math import isclose
 
 from simple_autoplay.chart import Clock, Scroll, make_note
 from simple_autoplay.rendering.long_notes import long_samples, note_position
-from simple_autoplay.rendering.motion import Geometry, color, value
+from simple_autoplay.rendering.motion import Geometry, color, ease, rgb, value
 
 
 class Timing(unittest.TestCase):
@@ -97,6 +97,18 @@ class LongNotes(unittest.TestCase):
 
 
 class Motion(unittest.TestCase):
+    def test_unknown_curves_share_the_exponential_transition(self):
+        self.assertEqual(ease(164, 0.25), 1 / 64)
+        self.assertEqual(ease(228, 0.75), 63 / 64)
+        self.assertEqual(ease(17, 0), 1 / 1024)
+        self.assertEqual(ease(16, 1), 1 - 1 / 1024)
+
+    def test_invalid_color_codes_do_not_add_light(self):
+        for s in ("F", "FF00", "-5", " 12345", "##abcdef", "0010zz"):
+            self.assertEqual(rgb(s), (0, 0, 0))
+        self.assertEqual(rgb("#aBcD00"), rgb("ABCD00"))
+        self.assertEqual(color([{"color": "FF00", "alpha": 0.5}], 0), (0, 0, 0, 0.5))
+
     def test_omitted_zero_beat_can_follow_a_negative_keyframe(self):
         keys = [{"beat": -2, "position": 1}, {"lerp_type": 1}]
         self.assertEqual(value(keys, -1, "position"), 0.5)

@@ -4,6 +4,7 @@ from bisect import bisect_right
 from cmath import rect
 from functools import lru_cache
 from math import asin, cos, pi, radians, sin, sqrt
+from string import hexdigits
 
 from .curves import JudgmentCurve
 
@@ -33,7 +34,7 @@ def ease(kind, t):
         return 0
     if kind == 32:
         return 1
-    if kind == 1 or t <= 0 or t >= 1:
+    if kind == 1:
         return t
     if kind == 2:
         return sin(pi * t / 2)
@@ -62,7 +63,8 @@ def ease(kind, t):
         return 1 + 2 ** (-10 * t) * sin((10 * t - 0.75) * 2 * pi / 3)
     if kind == 26:
         return bounce(t)
-    return t
+    # The default branch in the player shares the InOutExpo transition.
+    return ease(31, t)
 
 
 def span(keys, beat):
@@ -101,10 +103,10 @@ def vector(keys, beat, name):
 
 @lru_cache(maxsize=2048)
 def rgb(s):
-    try:
-        x = int(s.strip().lstrip("#"), 16)
-    except ValueError:
-        x = 0
+    s = s.removeprefix("#")
+    if len(s) != 6 or any(ch not in hexdigits for ch in s):
+        return (0, 0, 0)
+    x = int(s, 16)
     return (x >> 16 & 255, x >> 8 & 255, x & 255)
 
 
