@@ -124,8 +124,7 @@ class Renderer:
         if geo.circle:
             half = asin(min(1, 110 / max(0.001, abs(geo.radius)))) / max(0.001, abs(geo.sweep))
         else:
-            length = geo.length
-            half = 100 / max(1, length)
+            half = 100 / max(1, geo.local_length)
         a, b = max(0, u - half), min(1, u + half)
         self.stroke((geo.project(mix(a, b, i / 15), height) for i in range(16)), c, STROKE)
 

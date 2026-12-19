@@ -67,6 +67,31 @@ class Chords(unittest.TestCase):
     (DATA / "scene/scene.json").exists(), "requires the local Simple assets and OpenGL 3.3"
 )
 class Render(unittest.TestCase):
+    def test_short_notes_follow_line_scale_at_equal_screen_lengths(self):
+        from render import Renderer
+
+        chart = synthetic_chart()
+        line = chart.lines[0]
+        renderer = Renderer(chart, 360, hud=False)
+        pixels = renderer.width / 2000
+        # At beat 1 the tap and slide due at beat 5 are at (0, 400) and (480, 400).
+        y = round(renderer.height / 2 - 400 * pixels)
+        split = round(renderer.width / 2 + 240 * pixels)
+        # Keep the projected line 1600 units wide at every scale.
+        for half_length, scale, body_width in [(1000, 0.8, 160), (800, 1, 200), (400, 2, 400)]:
+            with self.subTest(scale=scale):
+                line["ControlPoints"] = [{"points": [{"x": -half_length}, {"x": half_length}]}]
+                line["Scales"] = [{"sscale": scale}]
+                renderer.frame(1, 8)
+                row = renderer.hdr[y, :, 0]
+                # Measure the outer edges before bloom, including the two round caps.
+                for section in (row[:split], row[split:]):
+                    lit = (section > 0).nonzero()[0]
+                    self.assertTrue(lit.size)
+                    self.assertAlmostEqual(
+                        lit[-1] - lit[0] + 1, (body_width + 20) * pixels, delta=2
+                    )
+
     def test_text_fades_follow_song_seconds_across_tempo_changes_and_seeks(self):
         from render import Renderer
 

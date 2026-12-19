@@ -174,23 +174,23 @@ class Geometry:
         a, b, t, prefix = span(line["ControlPoints"], beat)
         src, dst = a.get(prefix + "points", a["points"]), b["points"]
         local = [mix(point(x), point(y), t) for x, y in zip(src, dst)]
-        self.points = [self.offset + anchor + (p - anchor) * rotation for p in local]
         self.depths = [
             self.depth + mix(x.get("z", 0), y.get("z", 0), t) / 100 for x, y in zip(src, dst)
         ]
         if line.get("is_loop"):
-            self.points.append(self.points[0])
+            local.append(local[0])
             self.depths.append(self.depths[0])
-        self.count = len(self.points) - 1
+        # Measure progress before the line transform so short notes scale with the line.
+        self.count = len(local) - 1
+        self.distances = [0]
+        for i in range(self.count):
+            self.distances.append(self.distances[-1] + abs(local[i + 1] - local[i]))
+        self.local_length = self.distances[-1]
+        self.points = [self.offset + anchor + (p - anchor) * rotation for p in local]
         # Authored XY is already in screen space. Unproject it before interpolation,
         # so differing Z values bend the curve without shifting its endpoints.
         self.world = [p * d for p, d in zip(self.points, self.depths)]
         self.depth = sum(self.depths) / len(self.depths)
-        self.length = 0
-        self.distances = [0]
-        for i in range(self.count):
-            self.length += abs(self.points[i + 1] - self.points[i])
-            self.distances.append(self.length)
 
     def project(self, u, height=0):
         u = min(1, max(0, u))
@@ -205,7 +205,7 @@ class Geometry:
             p = (self.offset + self.radius * radial) * depth
             tilt = 0
         else:
-            distance = u * self.length
+            distance = u * self.local_length
             i = min(bisect_right(self.distances, distance) - 1, self.count - 1)
             t = (distance - self.distances[i]) / max(
                 0.000001, self.distances[i + 1] - self.distances[i]
