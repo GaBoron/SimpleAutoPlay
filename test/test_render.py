@@ -142,9 +142,58 @@ class Render(unittest.TestCase):
         renderer = Renderer(chart, 360)
         self.assertEqual(chart.hits, [1, 1.5, 2])
         with patch("simple_autoplay.rendering.render.perfect") as flash:
+            renderer.effects(1.75, 2)
+            self.assertEqual([call.args[2] for call in flash.call_args_list], [0.75])
             renderer.effects(2, len(chart.hits))
-        self.assertEqual([call.args[2] for call in flash.call_args_list], [1, 0])
+        # The first effect has expired at one second. The middle tick never flashes.
+        self.assertEqual([call.args[2] for call in flash.call_args_list], [0.75, 0])
         self.assertNotEqual(flash.call_args_list[0].args[1], flash.call_args_list[1].args[1])
+
+    def test_emission_stops_at_release_but_live_particles_keep_moving(self):
+        from simple_autoplay.rendering.scene import emissions
+
+        system = {"delay": 0.125, "life": 0.5, "count": 0, "rate": 8}
+        early = list(emissions(system, 0.625, stop=0.5))
+        self.assertEqual(early, [(1, 0.25, 0.75), (2, 0.375, 0.5), (3, 0.5, 0.25)])
+        self.assertEqual(list(emissions(system, 0.875, stop=0.5)), [(3, 0.5, 0.75)])
+        self.assertEqual(list(emissions(system, 1, stop=0.5)), [])
+
+    def test_released_drag_trail_survives_a_seek_then_fades(self):
+        from simple_autoplay.rendering.render import Renderer
+
+        renderer = Renderer(synthetic_chart(drag=True), 360, hud=False)
+        with patch("simple_autoplay.rendering.render.perfect"):
+            trail = renderer.frame(2.04, 8).copy()
+            empty = renderer.frame(2.35, 8).copy()
+            self.assertTrue(trail[:, :, :3].any())
+            self.assertFalse(empty[:, :, :3].any())
+            self.assertTrue((trail == renderer.frame(2.04, 8)).all())
+
+    def test_world_particles_use_limits_gravity_and_camera_depth(self):
+        from simple_autoplay.rendering import scene
+
+        cfg = {
+            "cone": True,
+            "angle": 0,
+            "radius": 0,
+            "limit": 10,
+            "dampen": 1,
+            "gravity": 1,
+            "drag": 0,
+            "by_size": False,
+            "by_speed": False,
+            "spin_min": 0,
+        }
+        system = {"speed": 50, "spin": 0, "life": 1, "motion": cfg}
+        with patch.dict(scene.SCENE, particles=[system]):
+            scene.trajectory.cache_clear()
+            self.addCleanup(scene.trajectory.cache_clear)
+            p, z, spin = scene.particle_transform(0, 0, 0.5, 100, 1)
+            self.assertLess(p.imag, 0)
+            self.assertAlmostEqual(z, 1.5, delta=0.03)
+            self.assertAlmostEqual(p.real, 100 / z)
+            self.assertLess(abs(p.imag), scene.WORLD)
+            self.assertEqual(spin, 0)
 
     def test_stationary_pulse_stays_on_contact_while_fragments_trail(self):
         from simple_autoplay.rendering.scene import particles

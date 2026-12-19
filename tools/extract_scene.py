@@ -92,6 +92,28 @@ def fonts():
             (OUT / (font.m_Name + ".font")).write_bytes(bytes(font.m_FontData))
 
 
+def particle_motion(d):
+    """Read the constant, spherical and conical emitters used in the play scene."""
+    shape = d["ShapeModule"]
+    limit = d["ClampVelocityModule"]
+    rotation = [
+        d[key]["curve"] for key in ("RotationModule", "RotationBySpeedModule") if d[key]["enabled"]
+    ]
+    return {
+        "cone": shape["type"] == 4,
+        "angle": shape["angle"],
+        "radius": shape["radius"]["value"],
+        "gravity": d["InitialModule"]["gravityModifier"]["scalar"],
+        "limit": limit["magnitude"]["scalar"] if limit["enabled"] else None,
+        "dampen": limit["dampen"],
+        "drag": limit["drag"]["scalar"] if limit["enabled"] else 0,
+        "by_size": limit["multiplyDragByParticleSize"],
+        "by_speed": limit["multiplyDragByParticleVelocity"],
+        "spin_min": sum(r["minScalar"] if r["minMaxState"] == 3 else r["scalar"] for r in rotation),
+        "world": bool(d["moveWithTransform"]),
+    }
+
+
 def particle(system, assets):
     d = system.read_typetree()
     go = assets[d["m_GameObject"]["m_PathID"]].read()
@@ -117,6 +139,7 @@ def particle(system, assets):
         "delay": d["startDelay"]["scalar"],
         "intensity": dict(material.m_SavedProperties.m_Floats).get("_Intensity", 1),
         "speed": speed,
+        "motion": particle_motion(d),
         "spin": rotation,
         "life": initial["startLifetime"]["scalar"],
         "rate": emission["rateOverTime"]["scalar"],

@@ -3,7 +3,7 @@
 import json
 from bisect import bisect_right
 from functools import lru_cache
-from math import cos, degrees, exp, floor, pi, sin, tan
+from math import ceil, cos, degrees, exp, floor, hypot, pi, radians, sin, sqrt, tan
 
 import numpy as np
 import skia
@@ -15,6 +15,8 @@ from .motion import mix
 ASSETS = DATA / "scene"
 SCENE = json.loads((ASSETS / "scene.json").read_text(encoding="utf-8"))
 LAYOUT = SCENE["layout"]
+HIT_LIFE = 1.0
+HOLD_TAIL = max((p["life"] for p in SCENE["particles"] if p["rate"]), default=0)
 # Perspective camera at a depth of 10 with a vertical field of view of 60 degrees.
 WORLD = 1125 / (20 * tan(pi / 6))
 SAMPLE = skia.SamplingOptions(skia.FilterMode.kLinear)
@@ -173,7 +175,7 @@ def particle_mask(name):
     return skia.Image.fromarray(alpha, colorType=skia.ColorType.kAlpha_8_ColorType)
 
 
-def emissions(system, age):
+def emissions(system, age, stop=None):
     """Yield emission times and normalized ages, independent of playback history."""
     elapsed = age - system["delay"]
     life = system["life"]
@@ -185,16 +187,78 @@ def emissions(system, age):
                 yield i, system["delay"], elapsed / life
     else:
         rate = system["rate"]
-        for i in range(max(1, floor((elapsed - life) * rate) + 1), floor(elapsed * rate) + 1):
+        until = elapsed if stop is None else min(elapsed, stop - system["delay"])
+        for i in range(max(1, floor((elapsed - life) * rate) + 1), floor(until * rate) + 1):
             yield i, system["delay"] + i / rate, (elapsed - i / rate) / life
 
 
-def particles(canvas, pos, age, seed, scale, trail=None):
+SIMULATION_HZ = 60
+
+
+@lru_cache(maxsize=1024)
+def trajectory(index, phase):
+    """Approximate Unity particle motion with a fixed step independent of export FPS."""
+    system = SCENE["particles"][index]
+    cfg = system["motion"]
+    azimuth = phase + sin(phase * 9.1) * 0.48
+    direction = complex(cos(azimuth), sin(azimuth))
+    if cfg["cone"]:
+        r = sqrt((1 + sin(phase * 5.6)) / 2)
+        angle = radians(cfg["angle"]) * r
+        xy, z = direction * (cfg["radius"] * r), 0
+        lateral, axial = direction * sin(angle), cos(angle)
+    else:
+        axial = sin(phase * 5.6)
+        lateral = direction * sqrt(max(0, 1 - axial * axial))
+        xy, z = lateral * cfg["radius"], axial * cfg["radius"]
+    velocity, vz = lateral * system["speed"], axial * system["speed"]
+    path = [(xy, z)]
+    steps = ceil(system["life"] * SIMULATION_HZ)
+    dt = 1 / SIMULATION_HZ
+    for i in range(steps):
+        velocity -= 9.81j * cfg["gravity"] * dt
+        speed = hypot(abs(velocity), vz)
+        limited = speed
+        if cfg["limit"] is not None and speed > cfg["limit"]:
+            limited = mix(speed, cfg["limit"], cfg["dampen"])
+        drag = cfg["drag"]
+        if cfg["by_size"]:
+            drag *= system["size"] * sample(system["sizes"], i / steps)
+        if cfg["by_speed"]:
+            drag *= limited
+        factor = limited * exp(-drag * dt) / max(1e-9, speed)
+        velocity *= factor
+        vz *= factor
+        xy += velocity * dt
+        z += vz * dt
+        path.append((xy, z))
+    return path
+
+
+def particle_transform(index, phase, age, center, scale):
+    p = SCENE["particles"][index]
+    if "motion" not in p:
+        # Scene files extracted before the motion fields were available.
+        span = 0.65 + 0.35 * cos(phase * 5.6)
+        radius = scale * (205 if p["count"] else 250) * span * (1 - exp(-7 * age / p["life"]))
+        angle = phase + sin(phase * 9.1) * 0.48
+        return center + radius * complex(cos(angle), sin(angle)), 1, p["spin"] * sin(phase * 8.9)
+    points = trajectory(index, phase)
+    frame = age * SIMULATION_HZ
+    i = min(max(0, floor(frame)), len(points) - 2)
+    (a, za), (b, zb) = points[i : i + 2]
+    shift = mix(a, b, frame - i)
+    depth = max(0.003, 1 + mix(za, zb, frame - i) / 10)
+    spin = mix(p["motion"]["spin_min"], p["spin"], (1 + sin(phase * 8.9)) / 2)
+    return (center + shift * scale * WORLD) / depth, depth, spin
+
+
+def particles(canvas, pos, age, seed, scale, trail=None, *, stop=None):
     holding = trail is not None
     for j, p in enumerate(SCENE["particles"]):
         if bool(p["count"]) == holding:
             continue
-        for i, birth, t in emissions(p, age):
+        for i, birth, t in emissions(p, age, stop):
             size = scale * WORLD * p["size"] * sample(p["sizes"], t)
             alpha = gradient(p["alpha"], t)[0]
             if size <= 0 or alpha <= 0:
@@ -204,15 +268,12 @@ def particles(canvas, pos, age, seed, scale, trail=None):
             center = pos
             rotation = 0
             if p["speed"]:
-                if holding:
+                if holding and p.get("motion", {}).get("world", True):
                     center = trail(birth)
                 phase = seed * 17.31 + i * 2.4 + j * 4.1
-                direction = phase + sin(phase * 9.1) * 0.48
-                # Approximate velocity limiting and drag with a damped trajectory.
-                span = 0.65 + 0.35 * cos(phase * 5.6)
-                radius = scale * (250 if holding else 205) * span * (1 - exp(-7 * t))
-                center += radius * complex(cos(direction), sin(direction))
-                rotation = degrees(p["spin"] * (age - birth) * sin(phase * 8.9))
+                center, depth, spin = particle_transform(j, phase, age - birth, center, scale)
+                size /= depth
+                rotation = degrees(spin * (age - birth))
             color = tuple(255 * p["intensity"] * v for v in gradient(p["colors"], t))
             canvas.save()
             canvas.translate(center.real, center.imag)

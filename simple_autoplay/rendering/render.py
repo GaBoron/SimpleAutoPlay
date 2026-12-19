@@ -10,7 +10,17 @@ import skia
 from .long_notes import long_samples, note_position
 from .motion import Geometry, aspect_ratio, color, point, rgb, value
 from .postfx import pipeline
-from .scene import ComboAnimation, ink, overlay, paint, particles, perfect, text
+from .scene import (
+    HIT_LIFE,
+    HOLD_TAIL,
+    ComboAnimation,
+    ink,
+    overlay,
+    paint,
+    particles,
+    perfect,
+    text,
+)
 
 ASPECTS = ("16:9", "16:10", "3:2", "4:3", "1:1")
 STROKE = 20
@@ -152,11 +162,13 @@ class Renderer:
             note.head + note_position(note, note.head),
             self.field_height / 1125,
             trail,
+            stop=self.chart.clock.seconds(note.end) - start,
         )
 
     def effects(self, seconds, combo):
         chart = self.chart
-        for when, note, hit in chart.events[bisect_right(chart.hits, seconds - 1.1) : combo]:
+        start = bisect_right(chart.hits, seconds - max(HIT_LIFE, HOLD_TAIL))
+        for when, note, hit in chart.events[start:combo]:
             # Interior drag ticks score without starting another blue hit ring.
             if note.kind == "Drags" and hit not in (note.head, note.end):
                 continue
@@ -164,9 +176,12 @@ class Renderer:
             geo = Geometry(chart.lines[note.line], hit, self.focal)
             if not note.long and geo.circle:
                 _, u, _ = geo.short_span(u)
+            age = seconds - when
+            if note.long and hit == note.end and age < HOLD_TAIL:
+                self.holding_effect(note, geo, hit, seconds)
             pos, depth = geo.project(u)
-            if depth >= 0.003:
-                perfect(self.canvas, pos, seconds - when, hit + u, self.field_height / 1125)
+            if age < HIT_LIFE and depth >= 0.003:
+                perfect(self.canvas, pos, age, hit + u, self.field_height / 1125)
 
     def frame(self, seconds, duration):
         chart = self.chart
@@ -207,7 +222,12 @@ class Renderer:
         combo = bisect_right(chart.hits, seconds)
         self.effects(seconds, combo)
         for note, geo in notes:
-            if note.long and beat >= note.head and note.triggers:
+            if (
+                note.long
+                and note.triggers
+                and note.head <= beat
+                and seconds < chart.clock.seconds(note.end)
+            ):
                 self.holding_effect(note, geo, beat, seconds)
         for geo, c, straight in foreground:
             self.draw_line(geo, c, straight)
