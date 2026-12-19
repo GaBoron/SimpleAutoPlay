@@ -85,9 +85,9 @@ def text(canvas, s, x, y, size, c, align=2, bold=False, scale=1):
 
 
 @lru_cache(maxsize=128)
-def chart_text_lines(content, size, x):
+def chart_text_lines(content, size, x, field_width=2000):
     """Reserve the play canvas margins on both sides of the text anchor."""
-    available = max(240, 2000 - 160 - 2 * abs(x))
+    available = max(240, field_width - 160 - 2 * abs(x))
     lines = []
     for paragraph in content.split("\n"):
         remaining = paragraph.rstrip("\r")
@@ -129,17 +129,18 @@ class ComboAnimation:
         return 1.0
 
 
-def overlay(canvas, chart, combo, scale, progress, fg, field_height=1125):
+def overlay(canvas, chart, combo, scale, progress, fg, field_height=1125, field_width=2000):
     canvas.save()
     canvas.scale(2000 / 1920, 2000 / 1920)
-    canvas.translate(-960, field_height * 0.48)
+    width_ui = field_width * 1920 / 2000
+    canvas.translate(-width_ui / 2, field_height * 0.48)
     pause = LAYOUT["PauseButton"]
     sprite(canvas, "pause", pause["x"] + pause["w"] / 2, pause["y"], pause["w"], pause["h"], fg)
 
     def label(name, string, scale=1):
         box = LAYOUT[name]
         align = box["align"]
-        x = box["x"] + {1: 0, 2: 960, 4: 1920}[align]
+        x = box["x"] + {1: 0, 2: width_ui / 2, 4: width_ui}[align]
         y = box["y"] + (box["h"] - box["size"]) / 2 if box["vertical"] == 256 else box["y"]
         return text(canvas, string, x, y, box["size"], fg, align, box["font"] == 112, scale)
 
@@ -149,13 +150,13 @@ def overlay(canvas, chart, combo, scale, progress, fg, field_height=1125):
     # With no judgments yet the game reports full accuracy.
     w = label("AccText", "100.00%")
     acc = LAYOUT["AccText"]
-    text(canvas, "ACC", 1920 + acc["x"] - w - 12, acc["y"] - 3, 20, fg, 4)
+    text(canvas, "ACC", width_ui + acc["x"] - w - 12, acc["y"] - 3, 20, fg, 4)
     label("ComboTitle", "Autoplay")
     label("ComboText", str(combo), scale)
     for i, side in enumerate(("Left", "Right")):
         box = LAYOUT["ProgressSlide" + side]
         width, h = box["w"], box["h"]
-        x, y = 960 + box["x"] - width / 2, box["y"] - h / 2
+        x, y = width_ui / 2 + box["x"] - width / 2, box["y"] - h / 2
         # Autoplay enters the All Perfect state before the first hit.
         fill = (255, 0.92 * 255, 0.47 * 255, 0.7)
         for fraction, tint in (

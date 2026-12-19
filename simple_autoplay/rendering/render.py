@@ -8,7 +8,18 @@ import numpy as np
 import skia
 
 from .long_notes import long_samples, note_position
-from .motion import Geometry, aspect_ratio, color, point, rgb, value
+from .motion import (
+    FAR,
+    NEAR,
+    Geometry,
+    aspect_ratio,
+    clipped_runs,
+    color,
+    point,
+    project_world,
+    rgb,
+    value,
+)
 from .postfx import pipeline
 from .scene import (
     HIT_LIFE,
@@ -43,8 +54,9 @@ class Renderer:
         self.height = height
         self.width = round(height * aspect_ratio(aspect) / 2) * 2
         self.aspect = aspect
-        # The gameplay field spans the device width. FOV applies to its full height.
-        self.field_height = 2000 * height / self.width
+        # Gameplay_LocalToScreen switches to height-based scaling at 2:1.
+        self.field_height = 1125 if self.width >= 2 * height else 2000 * height / self.width
+        self.field_width = self.width * self.field_height / height
         self.focal = self.field_height * sqrt(3) / 2
         self.speed = speed
         self.hud = hud
@@ -60,7 +72,7 @@ class Renderer:
         self.ui = self.surface.getCanvas()
         for canvas in (self.canvas, self.ui):
             canvas.translate(self.width / 2, height / 2)
-            canvas.scale(self.width / 2000, -self.width / 2000)
+            canvas.scale(height / self.field_height, -height / self.field_height)
 
     def close(self):
         if self.gpu:
@@ -68,14 +80,8 @@ class Renderer:
             self.gpu = None
 
     def stroke(self, samples, c, width):
-        run = []
-        for p, z in samples:
-            if z < 0.003:
-                self.ribbon(run, c, width)
-                run = []
-            elif not run or abs(p - run[-1][0]) > 1e-5:
-                run.append((p, z))
-        self.ribbon(run, c, width)
+        for run in clipped_runs(samples):
+            self.ribbon(run, c, width)
 
     def ribbon(self, run, c, width):
         if len(run) < 2:
@@ -113,7 +119,8 @@ class Renderer:
         if not c[3]:
             return
         if straight:
-            self.stroke(zip(geo.points, geo.depths), c, STROKE)
+            samples = (project_world(p * z, z) for p, z in zip(geo.points, geo.depths))
+            self.stroke(samples, c, STROKE)
             return
         self.stroke(geo.line_samples(), c, STROKE)
 
@@ -138,7 +145,7 @@ class Renderer:
         else:
             (p, z), samples = geo.short_note(u, height)
             self.stroke(samples, c, STROKE)
-        if z < 0.003:
+        if not NEAR <= z <= FAR:
             return
         if not note.slide:
             multi = self.chart.chords[note.chord_key] > 1
@@ -148,7 +155,7 @@ class Renderer:
         start = self.chart.clock.seconds(note.head)
         u = note_position(note, beat)
         pos, z = geo.project(u)
-        if z < 0.003:
+        if not NEAR <= z <= FAR:
             return
 
         def trail(birth):
@@ -181,7 +188,7 @@ class Renderer:
             if note.long and hit == note.end and age < HOLD_TAIL:
                 self.holding_effect(note, geo, hit, seconds)
             pos, depth = geo.project(u)
-            if age < HIT_LIFE and depth >= 0.003:
+            if age < HIT_LIFE and NEAR <= depth <= FAR:
                 perfect(self.canvas, pos, age, hit + u, self.field_height / 1125)
 
     def draw_text(self, item, seconds):
@@ -198,7 +205,7 @@ class Renderer:
         size = 36 * item.get("text_scale", 1)
         if size <= 0:
             return
-        lines = chart_text_lines(item["text_content"], size, pos.real)
+        lines = chart_text_lines(item["text_content"], size, pos.real, self.field_width)
         tint = (*rgb(item.get("text_color", "")), opacity)
         self.ui.save()
         self.ui.translate(pos.real, pos.imag)
@@ -281,5 +288,6 @@ class Renderer:
                 seconds / duration,
                 fg,
                 self.field_height,
+                self.field_width,
             )
         return self.pixels

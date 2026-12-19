@@ -270,6 +270,25 @@ class Render(unittest.TestCase):
         self.assertGreater(device.focal, widescreen.focal)
         self.assertTrue((device.frame(1, 8) == original).all())
 
+    def test_ultrawide_adds_side_space_without_cutting_off_the_playfield(self):
+        from simple_autoplay.rendering.render import Renderer
+
+        chart = synthetic_chart()
+        baseline = Renderer(chart, 360, hud=False)
+        expected = baseline.frame(1, 8).copy()
+        for aspect in ("2:1", "21:9", "3:1"):
+            wide = Renderer(chart, 360, hud=False, aspect=aspect)
+            self.assertEqual(wide.focal, baseline.focal)
+            wide.frame(1, 8)
+            offset = (wide.width - baseline.width) // 2
+            # Bloom is resolution-dependent. Compare unfiltered world geometry.
+            self.assertTrue(
+                (wide.hdr[:, offset : offset + expected.shape[1]] == baseline.hdr).all()
+            )
+            wide.hud = True
+            view = wide.frame(1, 8)
+            self.assertGreater(view[:50, :50, 0].max(), 150)
+
     def test_animated_intensity_changes_bloom_before_judgment(self):
         from simple_autoplay.rendering.render import Renderer
 

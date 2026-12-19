@@ -138,10 +138,40 @@ def color(keys, beat, fallback=(0, 0, 0, 1), background=False, hud=False):
 
 # Camera focal distance in the 2000 x 1125 chart coordinate space.
 FOCAL = 1125 * sqrt(3) / 2
+# Main camera clip distances relative to the gameplay plane at 100 units.
+NEAR = 0.3 / 100
+FAR = 1000 / 100
 
 
 def project_world(p, depth):
-    return p / max(0.003, depth), depth
+    return p / max(NEAR, depth), depth
+
+
+def clipped_runs(samples):
+    """Clip connected strokes in camera space before joining their projected edges."""
+    run = []
+    previous = None
+    for p, z in samples:
+        if previous is not None:
+            q, w = previous
+            if not (NEAR <= w <= FAR and NEAR <= z <= FAR):
+                # Recover camera-space XY even for points behind the camera.
+                for plane in (NEAR, FAR) if w < z else (FAR, NEAR):
+                    if min(w, z) < plane < max(w, z):
+                        xy = mix(q * max(NEAR, w), p * max(NEAR, z), (plane - w) / (z - w))
+                        edge = xy / plane
+                        if not run or abs(edge - run[-1][0]) > 1e-5:
+                            run.append((edge, plane))
+        if NEAR <= z <= FAR:
+            if not run or abs(p - run[-1][0]) > 1e-5:
+                run.append((p, z))
+        elif run:
+            if len(run) > 1:
+                yield run
+            run = []
+        previous = p, z
+    if len(run) > 1:
+        yield run
 
 
 class Geometry:
@@ -190,7 +220,7 @@ class Geometry:
         if self.circle:
             # Only whole angular steps are drawn, including on polygonal arcs.
             arc = abs(self.sweep)
-            if not arc or self.depth < 0.003:
+            if not arc or not NEAR <= self.depth <= FAR:
                 return
             count = int(arc / self.step + 1e-7)
             for i in range(count + 1):

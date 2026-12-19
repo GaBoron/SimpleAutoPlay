@@ -3,7 +3,17 @@ from math import isclose
 
 from simple_autoplay.chart import Clock, Scroll, make_note
 from simple_autoplay.rendering.long_notes import long_samples, note_position
-from simple_autoplay.rendering.motion import Geometry, color, ease, rgb, value
+from simple_autoplay.rendering.motion import (
+    FAR,
+    NEAR,
+    Geometry,
+    clipped_runs,
+    color,
+    ease,
+    project_world,
+    rgb,
+    value,
+)
 
 
 class Timing(unittest.TestCase):
@@ -97,6 +107,15 @@ class LongNotes(unittest.TestCase):
 
 
 class Motion(unittest.TestCase):
+    def test_camera_clips_strokes_before_perspective_divide(self):
+        samples = [project_world(1 + 2j, z) for z in (-1, FAR + 2, 1, -1)]
+        first, second = clipped_runs(samples)
+        self.assertEqual([z for _, z in first], [NEAR, FAR])
+        self.assertEqual([z for _, z in second], [FAR, 1, NEAR])
+        for p, z in first + second:
+            self.assertAlmostEqual(p * z, 1 + 2j)
+        self.assertFalse(list(clipped_runs([project_world(5j, z) for z in (-1, 0)])))
+
     def test_unknown_curves_share_the_exponential_transition(self):
         self.assertEqual(ease(164, 0.25), 1 / 64)
         self.assertEqual(ease(228, 0.75), 63 / 64)
