@@ -2,6 +2,8 @@
 
 从本机的 Simple 谱面和游戏资源离线渲染 H.264 / AAC 视频。每帧按音频时间计算，可以直接定位到曲中。运行时需要 Windows、Python 3.13、PySide6 和支持 OpenGL 3.3 的显卡驱动。
 
+[![资源准备](docs/badges/prepare-resources.svg)](#游戏资源) [![导出指南](docs/badges/export.svg)](#选曲和导出) [![命令行](docs/badges/cli.svg)](#命令行) [![测试指南](docs/badges/testing.svg)](#验证渲染) [![MIT 许可证](docs/badges/mit.svg)](LICENSE) [![第三方声明](docs/badges/notices.svg)](THIRD_PARTY_NOTICES.md)
+
 ## 游戏资源
 
 **本项目不提供游戏资源。** 请自行获取有权使用的 Simple 游戏资源并在本地准备。仓库不包含 APK、资源包、谱面描述文件或提取后的素材，也不会自动下载这些内容。导出或发布曲绘和视频前，请确认相关内容的使用权限。
