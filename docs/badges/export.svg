@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="71" height="20" viewBox="0 0 71 20" role="img" aria-label="导出指南">
-  <title>导出指南</title>
-  <rect width="71" height="20" rx="5" fill="#0F766E"/>
-  <path transform="translate(6 4) scale(0.75)" d="M8 2H2v12h6M6 8h9m-4-4 4 4-4 4" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="21" y="14" textLength="44" lengthAdjust="spacingAndGlyphs" fill="white" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="600">导出指南</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="71" height="20" viewBox="0 0 71 20" role="img" aria-label="视频导出">
+  <title>视频导出</title>
+  <rect width="71" height="20" rx="5" fill="#9B3766"/>
+  <path transform="translate(6 4) scale(0.75)" d="M1 3h10v10H1ZM11 6l4-2v8l-4-2M4 6l4 2-4 2Z" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="21" y="14" textLength="44" lengthAdjust="spacingAndGlyphs" fill="white" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="600">视频导出</text>
 </svg>

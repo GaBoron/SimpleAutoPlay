@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="89" height="20" viewBox="0 0 89 20" role="img" aria-label="Python 3.13">
+  <title>Python 3.13</title>
+  <rect width="89" height="20" rx="5" fill="#865D0C"/>
+  <path transform="translate(6 4) scale(0.75)" d="M8 1h3q2 0 2 2v3H6q-2 0-2 2v2H2V5q0-2 2-2h4M8 15H5q-2 0-2-2v-3h7q2 0 2-2V6h2v5q0 2-2 2H8M10 3h.1M6 13h.1" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="21" y="14" textLength="62" lengthAdjust="spacingAndGlyphs" fill="white" font-family="Arial, Liberation Sans, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="600">Python 3.13</text>
+</svg>
